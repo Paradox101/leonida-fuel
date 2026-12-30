@@ -28,7 +28,7 @@ local function monteur(laad, soort, sec) W.mon = soort laad() W.at(-7245, 3100, 
 T("monteur: pistool in de hand, houding en geluid bij het toestel, daarna alles opgeruimd", function(laad)
 	monteur(laad, nil, 24) for _ = 1, 40 do if W.houding then break end W.run(1) end
 	assert(W.slang, "geen slang") local lang, stuks = 0, 0 for _, l in W.slang do lang += l stuks += 1 end print(string.format("   slang %.1f m in %d stukken, monteur op %.1f m", lang, stuks, W.ver_af)) assert(lang > 6 and lang < 25, lang) W.run(3) assert(W.slang[0] < 1.8, W.slang[0])
-	assert(W.houding) assert(W.pistool()) assert(W.ver_af < 8, W.ver_af) assert(W.geluid["brandstof_geluid/pomp.wav"] >= 1)
+	assert(W.houding) assert(W.pistool()) assert(W.ver_af < 2.6, W.ver_af) assert(W.geluid["brandstof_geluid/pomp.wav"] >= 1)
 	W.run(40) eq(W.slang, nil) eq(W.houding, false) eq(W.pistool(), nil) eq(W.geluid["brandstof_geluid/pak.wav"], 2) assert(W.has("Tank full")) W.run(140) eq(W.count(), 0)
 end)
 for _, soort in { "zit", "loop", "in", "geen", "laat" } do
@@ -38,6 +38,22 @@ for _, soort in { "zit", "loop", "in", "geen", "laat" } do
 end
 T("wegvliegen terwijl de monteur loopt: hij stapt weer in, niets betaald behalve voorrijden", function(laad)
 	monteur(laad, nil, 0) for _ = 1, 600 do if W.slang then break end W.run(0.1) end W.run(2) assert(W.slang) assert(W.has("Fuel truck is here")) W.at(-7000, 3100, 60) W.ent[W.craft].air = true W.run(160) eq(W.count(), 0) eq(W.pistool(), nil) eq(W.money, 4950)
+end)
+T("monteur bij een helikopter: altijd naast de romp en met zijn gezicht ernaartoe, nooit door de neus", function(laad)
+	local M = MODS["brandstof_monteur"]()
+	for a = 0, 350, 10 do for hd = 0, 350, 35 do
+		local w, r = math.rad(a), math.rad(hd)
+		local p, via, face = M.beside(100, 50, r, 1.2, math.cos(w), math.sin(w), 14)
+		local function eigen(q) local x, y = q[1] - 100, q[2] - 50 return x * math.cos(r) + y * math.sin(r), -x * math.sin(r) + y * math.cos(r) end
+		local px, py = eigen(p) assert(math.abs(px) > 1.5 and math.abs(px) < 1.6 and math.abs(py) < 0.6)
+		local fx, fy = -math.sin(face), math.cos(face) assert((100 - p[1]) * fx + (50 - p[2]) * fy > 1.5, "kijkt weg")
+		-- de looplijn vanaf links van de wagen blijft uit de romp (1,2 breed, 4 naar voren en 7 naar achteren)
+		local punten = { { 100 + math.cos(w) * 14 + math.sin(w) * 1.9, 50 + math.sin(w) * 14 - math.cos(w) * 1.9 }, via or p, p }
+		for i = 1, 2 do for s = 0, 1, 0.05 do
+			local x, y = eigen({ punten[i][1] + (punten[i + 1][1] - punten[i][1]) * s, punten[i][2] + (punten[i + 1][2] - punten[i][2]) * s })
+			assert(not (math.abs(x) < 1.1 and y > -4 and y < 4), string.format("door de romp: hoek %d, kop %d, %.1f %.1f", a, hd, x, y))
+		end end
+	end end
 end)
 T("herladen met de monteur buiten: alles weg", function(laad)
 	monteur(laad, nil, 40) assert(W.slang) W.unload() eq(W.slang, nil) eq(W.count(), 0) eq(W.pistool(), nil)

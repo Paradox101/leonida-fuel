@@ -199,7 +199,7 @@ function W.new(E)
 				E.log(string.format("fuel truck: here after %.0f s, %.0f m away", now - t.at, near))
 				phase("there", now)
 				if not g.stand then return "arrived" end
-				crew.start(t.driver, t.truck, t.trailer, g.stand, g.face, now)
+				crew.start(t.driver, t.truck, t.trailer, g.stand, g.stand.face or g.face, now)
 				return "stopped"
 			end
 			if not final and left < (if t.quick then 9 else 7) then

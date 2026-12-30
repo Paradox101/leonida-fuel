@@ -19,6 +19,18 @@ function M.stand(x, y, heading, hx, hy, ux, uy)
 	return x + ux * d, y + uy * d, d
 end
 
+-- Helikopter: naast de romp, bij de tankdop, aan de kant waar hij vandaan komt. Komt hij van voren of achteren, dan
+-- eerst langs een punt opzij (via), anders loopt hij door de neus. Derde waarde: waar hij heen kijkt.
+function M.beside(x, y, heading, half, ux, uy, stop)
+	local c, s = math.cos(heading), math.sin(heading)
+	local mx, my = ux * stop + uy * 1.9, uy * stop - ux * 1.9 -- hij staat links van de wagen
+	local right, front = mx * c + my * s, -mx * s + my * c
+	local side = if right >= 0 then 1 else -1
+	local function p(a, b) return { x + a * c - b * s, y + a * s + b * c } end
+	local via = if math.abs(front) > math.abs(right) then p(side * (half + 1.6), if front > 0 then 3.2 else -3.2) else nil
+	return p(side * (half + 0.35), -0.5), via, math.atan2(side * c, -side * s)
+end
+
 -- E: N, valid, log
 function M.new(E)
 	local N = E.N
@@ -186,7 +198,10 @@ function M.new(E)
 		if not alive(t.ped) then return end
 		pose(false)
 		quiet()
-		if t.nozzle then walk(beside()) to("return", now) else to("enter", now) end
+		if t.nozzle then
+			t.via = if t.phase == "fill" then t.stand.via else nil
+			if t.via then t.sx = nil walk(t.via[1], t.via[2], t.stand[3]) else walk(beside()) end
+			to("return", now) else to("enter", now) end
 	end
 	function S.clear(now)
 		if not t then return end
@@ -226,11 +241,17 @@ function M.new(E)
 		elseif t.phase == "take" then
 			if (t.nozzle and since > 0.8) or since > 3 then
 				if not t.nozzle then E.log("mechanic: no nozzle") end
-				walk(t.stand[1], t.stand[2], t.stand[3]) to("walk", now)
+				t.via = t.stand.via
+				local p = t.via or t.stand
+				walk(p[1], p[2], t.stand[3]) to("walk", now)
 			end
 		elseif t.phase == "walk" then
 			lay(false)
-			if there(0.45) or (since > 2.5 and halted(now)) or since > 22 then
+			if t.via then
+				if not there(1.2) and not (since > 2.5 and halted(now)) and since < 15 then return end
+				t.via, t.sx = nil, nil
+				walk(t.stand[1], t.stand[2], t.stand[3])
+			elseif there(0.45) or (since > 2.5 and halted(now)) or since > 22 then
 				local x, y = at(t.ped)
 				E.log(string.format("mechanic: at the aircraft after %.0f s, %.1f m off", since, math.sqrt((x - t.to[1]) ^ 2 + (y - t.to[2]) ^ 2)))
 				N("TASK::TASK_ACHIEVE_HEADING", "h,f32,i32->", t.ped, t.hd, 1200)
@@ -244,6 +265,8 @@ function M.new(E)
 			if now >= (t.again or 0) then t.hum, t.again = play("pomp"), now + LONG - 0.35 end
 		elseif t.phase == "return" then
 			lay(true)
+			if t.via and (there(1.2) or since > 6) then t.via = nil walk(beside()) return end
+			if t.via then return end
 			if there(1.4) or since > 22 then play("pak") tidy(now) to("enter", now) end
 		elseif t.phase == "enter" then
 			if t.asked then tidy(now) end

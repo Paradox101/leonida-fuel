@@ -55,13 +55,17 @@ local function free(a, b, c, r)
 	return n == 0
 end
 -- Waar de monteur bij het toestel staat: aan de kant van de wagen, net buiten de romp.
-local function stand(h, model, kind, x, y, z, ux, uy)
+local function stand(h, model, kind, x, y, z, ux, uy, stop)
 	local a, b = buffer.create(32), buffer.create(32)
 	if not pcall(N, "MISC::GET_MODEL_DIMENSIONS", "u64,buf,buf->", model, a, b) then return nil end
 	local hx, hy = (buffer.readf32(b, 0) - buffer.readf32(a, 0)) / 2, (buffer.readf32(b, 4) - buffer.readf32(a, 4)) / 2
 	if not (hx > 0.5 and hx < 60 and hy > 0.5 and hy < 60) then return nil end
-	if kind == "heli" then hx = math.min(hx, 1.2) end -- niet onder de rotor uit blijven, maar bij de romp staan
-	local sx, sy = Crew.stand(x, y, N("ENTITY::GET_ENTITY_HEADING", "h->f32", h), hx, hy, ux, uy)
+	local hd = N("ENTITY::GET_ENTITY_HEADING", "h->f32", h)
+	if kind == "heli" then -- het model is zo breed als de rotor; de romp is veel smaller
+		local p, via, face = Crew.beside(x, y, hd, math.min(hx, 1.2), ux, uy, stop)
+		return { p[1], p[2], ground(p[1], p[2], z) or z, via = via, face = face }
+	end
+	local sx, sy = Crew.stand(x, y, hd, hx, hy, ux, uy)
 	return { sx, sy, ground(sx, sy, z) or z }
 end
 local function half(model)
@@ -158,7 +162,7 @@ local function searched(h, now, x, y, z)
 	if q and money and money > fee then
 		if bank(-fee) ~= money - fee then say("Payment failed.") site.done = now return end
 		say("Fuel truck is on its way.")
-		truck.call({ x = x, y = y, z = z, stop = stop, stand = if O.MECHANIC then stand(h, site.model, site.craft, x, y, z, q.ux, q.uy) else nil, face = math.atan2(q.ux, -q.uy) }, q, now)
+		truck.call({ x = x, y = y, z = z, stop = stop, stand = if O.MECHANIC then stand(h, site.model, site.craft, x, y, z, q.ux, q.uy, stop) else nil, face = math.atan2(q.ux, -q.uy) }, q, now)
 	else
 		log("no route for the truck")
 		say("No room for the fuel truck. The ground crew brings a hose.")
