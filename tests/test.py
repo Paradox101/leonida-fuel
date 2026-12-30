@@ -1,6 +1,6 @@
 # Test buiten het spel: nagemaakte spelfuncties om de echte mod heen. Gebruik: python test.py <luau.exe> <tijdelijke map>
 import subprocess,sys,os,glob
-D=os.path.dirname(os.path.abspath(__file__)); X=D+'/../scripts'; L=sys.argv[1]; T=sys.argv[2]
+D=os.path.dirname(os.path.abspath(__file__)); X=D+'/../native/scripts'; L=sys.argv[1]; T=sys.argv[2]
 rd=lambda p:open(p,encoding='utf8').read().replace('--!nonstrict','')
 src='local W={}\nlocal vise={}\nlocal MODS={}\nlocal cache={}\nlocal function require(n) if not cache[n] then cache[n]=MODS[n]() end return cache[n] end\n'
 for p in glob.glob(X+'/lib/brandstof_*.luau'):

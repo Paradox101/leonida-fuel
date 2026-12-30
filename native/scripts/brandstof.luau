@@ -1,5 +1,5 @@
 --!nonstrict
--- Leonida Fuel 1.0: refueling for boats, helicopters and planes. All settings are here.
+-- Leonida Fuel 0.0.1: refueling for boats, helicopters and planes. All settings are here.
 local BOAT = {
 	FULL_PRICE = { dibnah = 500, calder = 350, yakuruna = 500 }, -- yachts: dollars for an empty tank; you pay for the missing part
 	UNIT_PRICE = 500 / 450, -- other boats: dollars per unit
@@ -30,4 +30,4 @@ vise.on_tick(function()
 	for _, p in parts do p.tick() end
 end)
 vise.on_unload(function() for _, p in parts do pcall(p.unload) end end)
-vise.log("[Leonida Fuel] 1.0 loaded")
+vise.log("[Leonida Fuel] 0.0.1 loaded")
