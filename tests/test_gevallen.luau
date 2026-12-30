@@ -27,8 +27,9 @@ end)
 local function monteur(laad, soort, sec) W.mon = soort laad() W.at(-7245, 3100, 6) W.run(3) W.pushed(1) W.run(sec) end
 T("monteur: pistool in de hand, houding en geluid bij het toestel, daarna alles opgeruimd", function(laad)
 	monteur(laad, nil, 24) for _ = 1, 40 do if W.houding then break end W.run(1) end
+	assert(W.slang, "geen slang") local lang = tonumber(string.match(W.slang, "[%d%.]+$")) assert(lang > 10 and lang < 30, lang)
 	assert(W.houding) assert(W.pistool()) assert(W.ver_af < 8, W.ver_af) assert(W.geluid["brandstof_geluid/pomp.wav"] >= 1)
-	W.run(40) eq(W.houding, false) eq(W.pistool(), nil) eq(W.geluid["brandstof_geluid/pak.wav"], 2) assert(W.has("Tank full")) W.run(140) eq(W.count(), 0)
+	W.run(40) eq(W.slang, nil) eq(W.houding, false) eq(W.pistool(), nil) eq(W.geluid["brandstof_geluid/pak.wav"], 2) assert(W.has("Tank full")) W.run(140) eq(W.count(), 0)
 end)
 for _, soort in { "zit", "loop", "in", "geen", "laat" } do
 	T("monteur hapert (" .. soort .. "): toch getankt en opgeruimd", function(laad)
@@ -39,7 +40,7 @@ T("wegvliegen terwijl de monteur loopt: hij stapt weer in, niets betaald behalve
 	monteur(laad, nil, 34) assert(W.has("Fuel truck is here")) W.at(-7000, 3100, 60) W.ent[W.craft].air = true W.run(160) eq(W.count(), 0) eq(W.pistool(), nil) eq(W.money, 4950)
 end)
 T("herladen met de monteur buiten: alles weg", function(laad)
-	monteur(laad, nil, 40) W.unload() eq(W.count(), 0) eq(W.pistool(), nil)
+	monteur(laad, nil, 40) assert(W.slang) W.unload() eq(W.slang, nil) eq(W.count(), 0) eq(W.pistool(), nil)
 end)
 T("tankwagen blijft altijd uit de buurt van het toestel", function(laad)
 	W.dicht = nil laad() W.at(-7245, 3100, 6) W.run(3) W.pushed(1) W.run(25) local d = W.dicht assert(d > 13 and d < 22, d) W.run(150) assert(W.dicht >= d - 0.01, W.dicht) eq(W.count(), 0)

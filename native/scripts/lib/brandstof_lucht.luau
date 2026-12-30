@@ -104,7 +104,7 @@ local function nearest(kind, x, y)
 end
 local px, py = 0, 0
 local function visible(x, y, z) return N("CAMERA::IS_SPHERE_VISIBLE", "v3,f32->b", x, y, z, 4.0) == true end
-local truck = Truck.new({ N = N, valid = V, log = log, visible = visible, player = function() return px, py end,
+local truck = Truck.new({ hose = O.HOSE, N = N, valid = V, log = log, visible = visible, player = function() return px, py end,
 	models = { truck = vise.mm3_64("guardiantx2"), trailer = vise.mm3_64("trailerjetfuel"), driver = vise.mm3_64("s_m_x_aa_genmechanic_00") } })
 
 -- Het toestel dat de speler bestuurt.

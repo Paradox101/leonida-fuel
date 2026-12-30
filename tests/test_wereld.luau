@@ -12,6 +12,7 @@ function W.reset()
 	W.tick, W.jacht, W.hud, W.jstored = nil, nil, nil, {}
 	W.knop, W.tekst, W.nr, W.links, W.keus, W.zwart, W.donkerst, W.klok = {}, {}, 4, false, nil, 0, 0, 0
 	W.bezet, W.traag, W.ver = nil, false, 0
+	W.slang = nil
 	W.mon, W.houding, W.geluid, W.wacht, W.ver_af = nil, false, {}, nil, nil
 	W.lamps, W.wanted, W.attach, W.drive, W.inside, W.payfail = false, 0, true, true, true, false
 end
@@ -32,7 +33,7 @@ F["ENTITY::GET_ENTITY_HEADING"] = function(h) return W.ent[h].hd or 0 end
 F["ENTITY::GET_OFFSET_FROM_ENTITY_IN_WORLD_COORDS"] = function(h, a, b, c) local e = W.ent[h] return e.x + a * math.cos(e.hd) - b * math.sin(e.hd), e.y + a * math.sin(e.hd) + b * math.cos(e.hd), e.z + c end
 F["VISE::_CREATE_OBJECT"] = function(m, x, y, z) if W.mon == "geen" then return 0 end W.next += 1 W.wacht = { h = H(W.next), t = W.t + (W.mon == "laat" and 20 or 0.4), e = { x = x, y = y, z = z, model = m } } return 1 end
 F["OBJECT::GET_CLOSEST_OBJECT_OF_TYPE"] = function(x, y, z, r, m) for h, e in W.ent do if e.model == m and hyp(e, { x = x, y = y }) <= r then return h end end return NONE end
-F["OBJECT::DELETE_OBJECT"] = F["VEHICLE::DELETE_VEHICLE"] or function(b) W.ent[buffer.tostring(b)] = nil end
+F["OBJECT::DELETE_OBJECT"] = function(b) assert(not W.slang, "slang nog vast aan het pistool") W.ent[buffer.tostring(b)] = nil end
 F["ENTITY::GET_ENTITY_BONE_INDEX_BY_NAME"] = function() return 5 end
 F["STREAMING::DOES_ANIM_DICT_EXIST"] = function() return true end
 F["STREAMING::HAS_ANIM_DICT_LOADED"] = function() return true end
@@ -88,7 +89,7 @@ F["TASK::TASK_VEHICLE_TEMP_ACTION"] = function() end -- houdt hem in het spel oo
 F["VEHICLE::SET_VEHICLE_HANDBRAKE"] = function() end
 F["ENTITY::FREEZE_ENTITY_POSITION"] = function(h, on) W.ent[h].vast = on end
 F["VEHICLE::SET_VEHICLE_FORWARD_SPEED"] = function(h, v) W.ent[h].go = nil W.ent[h].duw = v end
-F["VEHICLE::DELETE_VEHICLE"] = function(b) W.ent[buffer.tostring(b)] = nil end
+F["VEHICLE::DELETE_VEHICLE"] = function(b) assert(not W.slang, "slang nog vast aan de wagen") W.ent[buffer.tostring(b)] = nil end
 F["PED::DELETE_PED"] = F["VEHICLE::DELETE_VEHICLE"]
 -- Knoppen: W.prompt is E, W.keus is pijltje links. Nooit twee tegelijk op dezelfde toets.
 local function toon()
@@ -126,7 +127,7 @@ vise.ui = { on_hud = function(f) W.hud = f end, viewport_size = function() retur
 	measure_text_px = function() return 40, 5 end, draw_text_px = function(_, _, s) if #s > 3 then W.woord = s end return true end }
 F["CLOCK::ADD_TO_CLOCK_TIME"] = function(u, m) W.klok += u * 60 + m end
 vise.gameui = { generation = function() return 1 end, text_set = function(l, s) W.tekst[l] = s return true end, text_clear = function() end, text_key = function() return 1 end, text_key_release = function() end }
-vise.events = { on = function(n, f) W.ev[n] = W.ev[n] or {} table.insert(W.ev[n], f) return 1 end, emit = function(n, d) for _, f in W.ev[n] or {} do f(d) end
+vise.events = { on = function(n, f) W.ev[n] = W.ev[n] or {} table.insert(W.ev[n], f) return 1 end, emit = function(n, d) if n == "leonida_slang" then if d == "weg" then assert(W.slang) W.slang = nil else assert(string.find(d, "^maak %x+ %x+ [-%d%.]+ [-%d%.]+ [-%d%.]+ 0 0 0 [%d%.]+$"), d) W.slang = d end end for _, f in W.ev[n] or {} do f(d) end
 	if n == "jacht_tank_vraag" and W.ent[W.craft].model == "dibnah" then for _, f in W.ev.jacht_tank_schip or {} do f({ id = "dibnah", schip = (string.gsub(W.craft, ".", function(c) return string.format("%02x", string.byte(c)) end)), boten = { "dibnah" } }) end end
 	if n == "jacht_tank_stand" then W.stand = d end end }
 vise.log = function(s) table.insert(W.logs, s) if string.find(s, "error:") then error(s, 0) end end
@@ -149,6 +150,7 @@ function W.run(sec)
 				if d > 0.5 then e.x += dx / d * e.go * 0.1 e.y += dy / d * e.go * 0.1 end
 			end
 		end
+		for _, e in W.ent do local k = e.model == "guardiantx2" and e.hook and W.ent[e.hook] if k then k.x, k.y = e.x + 7.2 * math.sin(e.hd), e.y - 7.2 * math.cos(e.hd) end end
 		for _, e in W.ent do local c = e.wagen and W.ent[e.wagen] if c then e.x, e.y, e.go = c.x, c.y, nil end end
 		if W.tick then W.tick() end if W.jacht then W.jacht() end toon()
 		W.zwart = 0 if W.hud then W.hud() end W.donkerst = math.max(W.donkerst, W.zwart)

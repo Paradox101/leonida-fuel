@@ -7,6 +7,7 @@ local NOZZLE = "prop_am_gaspump_handle_01a"
 local DICT, CLIP = "scripted@businesses@shop@gas_refuel@jason", "idle_sedan_r_jason" -- tankhouding uit het spel
 local SOUND = "brandstof_geluid/"
 local LONG = 8 -- seconden van pomp.wav
+local HOSE = { trailer = { -0.9, 1.5, 0.9 }, truck = { -1, -2.6, 0.6 } } -- waar de slang vastzit: rechts, vooruit, omhoog
 local GRIP = { -1.9, -4.6 } -- naast de kar, vanaf het midden van de wagen: rechts, vooruit
 
 -- Waar hij bij het toestel gaat staan: net buiten de romp, aan de kant van de wagen.
@@ -46,6 +47,18 @@ function M.new(E)
 			if alive(h) then return h end
 		end
 	end
+	-- De slang is een touw van het spel; dat kan alleen de plugin leonida-hose maken. Zonder plugin gebeurt er niets.
+	local function hex(h) return (string.gsub(h, ".", function(c) return string.format("%02x", string.byte(c)) end)) end
+	local function unhose() if t and t.hose then t.hose = false vise.events.emit("leonida_slang", "weg") end end
+	local function hose()
+		local kar = alive(t.trailer)
+		local from, p = if kar then t.trailer else t.truck, if kar then HOSE.trailer else HOSE.truck
+		local x, y, z = N("ENTITY::GET_OFFSET_FROM_ENTITY_IN_WORLD_COORDS", "h,v3->v3", from, p[1], p[2], p[3])
+		local far = math.sqrt((x - t.stand[1]) ^ 2 + (y - t.stand[2]) ^ 2 + (z - t.stand[3] - 1) ^ 2)
+		if far > 40 then return end
+		t.hose = true
+		vise.events.emit("leonida_slang", string.format("maak %s %s %.3f %.3f %.3f 0 0 0 %.2f", hex(from), hex(t.nozzle), p[1], p[2], p[3], far * 1.12 + 1.5))
+	end
 	local function sweep(now)
 		for i = #late, 1, -1 do
 			local l = late[i]
@@ -76,14 +89,15 @@ function M.new(E)
 	local function beside() return N("ENTITY::GET_OFFSET_FROM_ENTITY_IN_WORLD_COORDS", "h,v3->v3", t.truck, GRIP[1], GRIP[2], 0) end
 	local function tidy(now)
 		quiet()
+		unhose() -- altijd voor het pistool en de kar weggaan
 		if t.nozzle then drop(t.nozzle) t.nozzle = nil
 		elseif t.asked then t.asked.till = now + 60 table.insert(late, t.asked) end
 		t.asked = nil
 	end
 	function S.busy() return t ~= nil end
 	-- stand: x, y, z waar hij tankt; hd: waar hij dan heen kijkt
-	function S.start(ped, truck, stand, hd, now)
-		t = { ped = ped, truck = truck, stand = stand, hd = hd, posed = false }
+	function S.start(ped, truck, trailer, stand, hd, now)
+		t = { ped = ped, truck = truck, trailer = trailer, stand = stand, hd = hd, posed = false }
 		to("out", now)
 		N("ENTITY::SET_ENTITY_INVINCIBLE", "h,b->", ped, true) -- een draaiende rotor
 		if N("STREAMING::DOES_ANIM_DICT_EXIST", "u32->b", dict) == true then N("STREAMING::REQUEST_ANIM_DICT", "u32->", dict) t.dict = true end
@@ -128,6 +142,7 @@ function M.new(E)
 				local bone = N("ENTITY::GET_ENTITY_BONE_INDEX_BY_NAME", "h,u32->i32", t.ped, vise.joaat("PH_R_Hand"))
 				N("ENTITY::ATTACH_ENTITY_TO_ENTITY", "h,h,i32,v3,v3,b,b,b,b,i32->", h, t.ped, bone, 0, 0, 0, 0, 0, 0, false, false, false, false, 2)
 				E.log("mechanic: nozzle in hand, bone " .. tostring(bone))
+				if E.hose ~= false then hose() end
 			end
 		end
 		if t.phase == "out" then

@@ -18,6 +18,7 @@ local AIR = {
 	MAX_UNITS = 250, -- a bigger tank costs as much as this many units: the game counts some planes in hundreds of thousands
 	TRUCK_FEE = 50, -- call-out fee of the fuel truck
 	MECHANIC = true, -- the driver gets out and refuels you with a nozzle
+	HOSE = true, -- a real hose from the trailer to the nozzle; needs plugins/leonida-hose.asi
 	SECONDS = 20, -- for a completely empty tank
 	MINUTES = 30, -- how long a full tank lasts at cruise speed (the game itself: about 15)
 	REAL_FUEL = true, -- hovering, descending and idling use fuel too
