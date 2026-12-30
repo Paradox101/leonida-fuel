@@ -53,6 +53,7 @@ local function icon()
 	end
 end
 local function mark()
+	if O.MAP_PUMPS == false then return end
 	if not drawn then pcall(icon) end
 	label = label or ui.text_key("Boat Fuel")
 	for i, s in stations do
@@ -85,6 +86,7 @@ local function harbourOff(i)
 	harbours[i] = nil
 end
 local function markMarinas()
+	if O.MAP_PUMPS == false then return end
 	local want = {}
 	harbourText = harbourText or ui.text_key("Marina")
 	for _, m in marinas() do
@@ -104,11 +106,11 @@ local function found(q)
 	if not ok then log("could not save the station: " .. tostring(e)) end
 	log(string.format("new station: %.1f, %.1f", q.x, q.y))
 	mark()
-	say("Boat fuel station added to your map.")
+	if O.MAP_PUMPS ~= false then say("Boat fuel station added to your map.") end
 end
 
 local amounts = B.amounts(0x594C3A03, O.AMOUNTS)
-local E = { N = N, amounts = amounts, valid = vise.native.handle_valid, boat = boat, unit = function(kind, cap) return if kind.full then kind.full / cap else B.unit(O.UNIT_PRICE, cap, O.MAX_UNITS) end, bank = B.bank, tank = B.tank, pumps = pumps, 
+local E = { N = N, price = B.price, amounts = amounts, valid = vise.native.handle_valid, boat = boat, unit = function(kind, cap) return if kind.full then kind.full / cap else B.unit(O.UNIT_PRICE, cap, O.MAX_UNITS) end, bank = B.bank, tank = B.tank, pumps = pumps, 
 	seconds = O.SECONDS, prompt = prompt, say = say, log = log, found = found,
 	save = function(t) local ok, e = pcall(vise.storage.set, "fuel", t) if not ok then log("could not save the tank: " .. tostring(e)) end end }
 local S = Core.new(E)
@@ -181,7 +183,7 @@ local function tick()
 		if h then
 			local cap = B.tank(h)
 			local calm = N("ENTITY::GET_ENTITY_SPEED", "h->f32", h) < 3 and N("PLAYER::GET_PLAYER_WANTED_LEVEL", "h->i32", p) == 0
-			nood.tick(h, now, calm and not S.offer() and not S.busy() and cap > 0, if cap > 0 then E.unit(kind, cap) else O.UNIT_PRICE)
+			nood.tick(h, now, O.EMERGENCY.ON ~= false and calm and not S.offer() and not S.busy() and cap > 0, if cap > 0 then E.unit(kind, cap) else O.UNIT_PRICE)
 		else nood.tick(nil, now) end
 	end)
 	if not p or not now or not vise.native.handle_valid(p) then return end
@@ -206,7 +208,8 @@ local function tick()
 		guard(function()
 			local h, kind = S.helm(p)
 			if not h then h, kind = crewed(p), { yacht = true } end
-			save(if h and kind.yacht then h else nil, S.busy() or nood.busy())
+			local use = if not h or kind.yacht then nil else O.SMALL_BOAT_USE or 1
+			save(if use == 1 then nil else h, S.busy() or nood.busy(), use)
 		end)
 	end
 	if now >= nextFuel or nextFuel - now > 10 then

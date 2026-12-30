@@ -124,7 +124,8 @@ end
 -- Big drops (a leak, another mod) and refueling are left alone.
 function K.saver(E, use)
 	local boat, last = nil, nil
-	return function(h, paused)
+	return function(h, paused, own)
+		local use = own or use
 		if not h or paused then boat, last = nil, nil return end
 		local cap, level = E.tank(h)
 		if not cap or cap <= 0 or level < 0 or level > cap * 1.01 then boat, last = nil, nil return end
@@ -168,7 +169,7 @@ function K.new(E)
 		if not cap or cap <= 0 or level < 0 or level > cap * 1.01 then return nil end
 		return cap, level
 	end
-	local function cost(units, unit) return if units <= 0 then 0 else math.max(1, math.ceil(units * unit - 0.001)) end
+	local function cost(units, unit) return if units <= 0 or unit <= 0 then 0 else math.max(1, math.ceil(units * unit - 0.001)) end
 	-- Fuel goes in first and is measured, then exactly that is paid. No payment: the tank goes back.
 	local function settle(why)
 		local b = busy
@@ -183,7 +184,7 @@ function K.new(E)
 		local before = E.bank(0)
 		local after = before and before >= price and E.bank(-price)
 		if after and after == before - price then
-			E.say((if b.level >= b.cap * 0.98 then "Tank full. Paid $" elseif why == "done" then string.format("Refueled to %.0f%%. Paid $", b.level / b.cap * 100) else "Refueling stopped. Paid $") .. price .. ".")
+			E.say((if b.level >= b.cap * 0.98 then "Tank full." elseif why == "done" then string.format("Refueled to %.0f%%.", b.level / b.cap * 100) else "Refueling stopped.") .. (if price > 0 then " Paid $" .. price .. "." else ""))
 			E.log(string.format("%s: %.1f -> %.1f of %.1f for $%d, bank %d -> %d", why, b.from, b.level, b.cap, price, before, after))
 		else
 			if E.valid(b.h) then N("VEHICLE::_SET_PETROL_LEVEL_FRACTION", "h,f32->", b.h, b.from / b.cap) end
@@ -225,7 +226,7 @@ function K.new(E)
 			if want > level then N("VEHICLE::_SET_PETROL_LEVEL_FRACTION", "h,f32->", h, math.min(1, want / cap)) end
 			if now >= b.tell then
 				b.tell = now + 2
-				b.text = string.format("Stop refueling (%d%%, $%d)", math.floor(level / cap * 100), cost(level - b.from, b.unit))
+				b.text = string.format(if b.unit > 0 then "Stop refueling (%d%%, $%d)" else "Stop refueling (%d%%)", math.floor(level / cap * 100), cost(level - b.from, b.unit))
 			end
 			return
 		end
@@ -252,16 +253,16 @@ function K.new(E)
 			if key ~= state then state = key E.log(if offer then why .. ", $" .. offer else why) end
 		end
 		if offer and not order then E.amounts.tick(tcap, tlevel, tunit) else E.amounts.hide() end
-		if (E.prompt(if offer and not order then "Refuel ($" .. cost(E.amounts.pick(tcap, tlevel, tunit), tunit) .. ")" else nil) or order) and offer then
+		if (E.prompt(if offer and not order then "Refuel (" .. E.price(cost(E.amounts.pick(tcap, tlevel, tunit), tunit)) .. ")" else nil) or order) and offer then
 			E.prompt(nil)
 			E.amounts.hide()
 			local money = E.bank(0)
 			local cap, level = read(h)
 			if not cap then return end
-			if not money or money < 1 then order = nil E.say(if money then "Not enough money in your bank account." else "Bank unavailable.") return end
 			local unit = E.unit(kind, cap)
+			if not money or (money < 1 and unit > 0) then order = nil E.say(if money then "Not enough money in your bank account." else "Bank unavailable.") return end
 			-- Too little money for a full tank: fill up to what the balance covers.
-			busy = { h = h, t = now, step = now, tell = now, cap = cap, from = level, level = level, unit = unit, budget = money, goal = math.min(cap, level + money / unit, level + (if order then cap else E.amounts.pick(cap, level, unit))) }
+			busy = { h = h, t = now, step = now, tell = now, cap = cap, from = level, level = level, unit = unit, budget = money, goal = math.min(cap, if unit > 0 then level + money / unit else cap, level + (if order then cap else E.amounts.pick(cap, level, unit))) }
 		end
 	end
 	return S

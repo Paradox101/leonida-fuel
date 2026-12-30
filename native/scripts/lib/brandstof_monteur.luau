@@ -37,7 +37,7 @@ function M.new(E)
 	local S, t = {}, nil
 	local late = {} -- pistolen die pas komen als ze niet meer nodig zijn
 	local model, dict, clip = vise.mm3_64(NOZZLE), vise.joaat(DICT), vise.joaat(CLIP)
-	local sound = type(vise.audio) == "table" and type(vise.audio.play_at) == "function"
+	local sound = type(vise.audio) == "table" and type(vise.audio.play_at) == "function" and (E.volume or 0.7) > 0
 	local function alive(h) return h ~= nil and E.valid(h) and N("ENTITY::DOES_ENTITY_EXIST", "h->b", h) == true end
 	local function at(h) return N("ENTITY::GET_ENTITY_COORDS", "h,b->v3", h, true) end
 	local function drop(h) if alive(h) then N("OBJECT::DELETE_OBJECT", "buf->", buffer.fromstring(h)) end end
@@ -49,7 +49,7 @@ function M.new(E)
 	local function play(name)
 		if not sound then return end
 		local x, y, z = at(t.ped)
-		local ok, id = pcall(function() ears() return vise.audio.play_at(SOUND .. name .. ".wav", x, y, z + 1, { near = 4, far = 45, volume = 0.7 }) end)
+		local ok, id = pcall(function() ears() return vise.audio.play_at(SOUND .. name .. ".wav", x, y, z + 1, { near = 4, far = 45, volume = E.volume or 0.7 }) end)
 		return ok and id or nil
 	end
 	local function quiet() if t and t.hum then pcall(vise.audio.stop, t.hum) t.hum = nil end end

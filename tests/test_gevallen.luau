@@ -190,6 +190,31 @@ end)
 T("mod shop open: geen tankknop", function(laad)
 	jacht() laad() W.run(4) assert(W.prompt) vise.events.emit("jacht_modshop_open", { open = true }) W.run(2) eq(W.prompt, nil) vise.events.emit("jacht_modshop_open", { open = false }) W.run(4) assert(W.prompt)
 end)
+-- Instellingen
+T("instelling EXTRA_FUEL 2: volle tank gaat 60 minuten mee, jacht verbruikt een zesde, kleine boot de helft", function(laad)
+	W.inst = function(all) all.EXTRA_FUEL = 2 end laad() local c = W.ent[W.craft] c.uit, c.air, c.v, c.level = false, true, 55, 60 local min = 0
+	while c.level > 0.05 and min < 90 do vlieg(60, 0.069) min += 1 end assert(min >= 58 and min <= 62, min)
+	for _, q in { { "dibnah", 9 }, { "boot", 27 } } do
+		W.reset() W.inst = function(all) all.EXTRA_FUEL = 2 end c = jacht() W.pomp = nil c.model = q[1] c.v, c.anker, c.level = 10, false, 300 laad()
+		for _ = 1, 60 do c.level -= 0.9 W.run(1) end assert(math.abs(300 - c.level - q[2]) < 1.5, q[1] .. " " .. (300 - c.level))
+	end
+end)
+T("instelling PRICES 0: alles gratis, ook met een lege bankrekening", function(laad)
+	W.inst = function(all) all.PRICES = 0 end laad() W.money = 0 W.at(-7245, 3100, 6) W.run(3) eq(W.prompt, "Call fuel truck (free)") W.pushed(1) W.run(80) assert(W.has("Tank full.")) assert(W.ent[W.craft].level > 58.8) eq(W.money, 0)
+	for _, s in W.all do assert(not string.find(s, "%$"), s) end
+	W.reset() W.inst = function(all) all.PRICES = 0 end local c = jacht() laad() W.money = 0 W.run(6) eq(W.prompt, "Refuel (free)") W.pushed(1) W.run(30) assert(W.has("Tank full.")) assert(c.level > c.cap * 0.97) eq(W.money, 0)
+end)
+T("instelling PRICES 0.5: halve prijs en halve voorrijkosten", function(laad)
+	W.inst = function(all) all.PRICES = 0.5 end laad() W.at(-7245, 3100, 6) W.run(3) eq(W.prompt, "Call fuel truck ($225)") W.pushed(1) eq(W.money, 4975) W.run(80) assert(W.money >= 4775 and W.money <= 4777, W.money)
+end)
+T("instelling FUEL_TRUCK uit: op het vliegveld meteen tanken, zonder voorrijkosten", function(laad)
+	W.inst = function(_, _, air) air.FUEL_TRUCK = false end laad() W.at(-7245, 3100, 6) W.run(3) eq(W.prompt, "Refuel ($400)") W.pushed(1) W.run(25) eq(W.count(), 0) assert(W.has("Tank full")) assert(W.money >= 4600 and W.money <= 4602, W.money)
+end)
+T("instellingen WARNINGS, MAP_WHEN_LOW, EMERGENCY_FUEL en VOLUME uit", function(laad)
+	W.inst = function(all) all.WARNINGS, all.MAP_WHEN_LOW, all.EMERGENCY_FUEL = false, false, false end
+	local c = W.ent[W.craft] c.level = 1.5 W.at(-1000, 0, 5.5) laad() W.run(12) eq(W.ver, 0) eq(W.prompt, nil) for _, s in W.all do assert(not string.find(s, "uel almost") and not string.find(s, "Low fuel"), s) end
+	W.reset() W.inst = function(all) all.VOLUME = 0 end laad() W.at(-7245, 3100, 6) W.run(3) W.pushed(1) W.run(60) assert(W.has("Tank full")) eq(W.geluid["brandstof_geluid/pomp.wav"], nil) eq(W.geluid["brandstof_geluid/pak.wav"], nil)
+end)
 T("jacht verbruikt een derde", function(laad)
 	local c = jacht() W.pomp = nil c.v, c.anker, c.level = 10, false, 300 laad() for _ = 1, 60 do c.level -= 0.9 W.run(1) end assert(math.abs(300 - c.level - 18) < 1.5, c.level)
 end)

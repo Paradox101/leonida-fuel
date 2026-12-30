@@ -30,7 +30,7 @@ function K.roof(ground, x, y, z, drop, need)
 	return seen >= 6 and low / seen >= need, low, seen
 end
 
-function K.cost(units, unit) return if units <= 0 then 0 else math.max(1, math.ceil(units * unit - 0.001)) end
+function K.cost(units, unit) return if units <= 0 or unit <= 0 then 0 else math.max(1, math.ceil(units * unit - 0.001)) end
 
 -- Het tanken: brandstof gaat erin en wordt gemeten, precies dat wordt betaald. Lukt betalen niet, dan gaat de tank terug.
 function K.filler(E)
@@ -42,8 +42,8 @@ function K.filler(E)
 		if not cap then return false, "tank unreadable" end
 		local money = E.bank(0)
 		if not money then return false, "Bank unavailable." end
-		if money < 1 then return false, "Not enough money in your bank account." end
-		busy = { h = h, t = now, step = now, cap = cap, from = level, level = level, unit = unit, budget = money, goal = math.min(cap, level + money / unit, level + (units or cap)) }
+		if money < 1 and unit > 0 then return false, "Not enough money in your bank account." end
+		busy = { h = h, t = now, step = now, cap = cap, from = level, level = level, unit = unit, budget = money, goal = math.min(cap, if unit > 0 then level + money / unit else cap, level + (units or cap)) }
 		busy.span = seconds or math.max(0.1, E.seconds * (busy.goal - level) / cap)
 		return true
 	end
@@ -63,7 +63,7 @@ function K.filler(E)
 		local after = before and before >= price and E.bank(-price)
 		if after and after == before - price then
 			E.log(string.format("%s: %.1f -> %.1f of %.1f for $%d, bank %d -> %d", why, b.from, b.level, b.cap, price, before, after))
-			return price, (if b.level >= b.cap * 0.98 then "Tank full. Paid $" elseif why == "done" then string.format("Refueled to %.0f%%. Paid $", b.level / b.cap * 100) else "Refueling stopped. Paid $") .. price .. "."
+			return price, (if b.level >= b.cap * 0.98 then "Tank full." elseif why == "done" then string.format("Refueled to %.0f%%.", b.level / b.cap * 100) else "Refueling stopped.") .. (if price > 0 then " Paid $" .. price .. "." else "")
 		end
 		E.fill(b.h, b.from / b.cap)
 		E.log("payment failed: " .. tostring(before) .. " -> " .. tostring(after))
@@ -85,7 +85,7 @@ function K.filler(E)
 	end
 	function S.text()
 		local b = busy
-		return b and string.format("Stop refueling (%d%%, $%d)", math.floor(b.level / b.cap * 100), K.cost(b.level - b.from, b.unit))
+		return b and string.format(if b.unit > 0 then "Stop refueling (%d%%, $%d)" else "Stop refueling (%d%%)", math.floor(b.level / b.cap * 100), K.cost(b.level - b.from, b.unit))
 	end
 	return S
 end
@@ -126,7 +126,7 @@ function K.burner(E, saved)
 		if running and level > 0 then
 			local cruise = K.cruise(m, kind, cap)
 			local share = K.share(cruise, cap, E.minutes)
-			local want = math.max(burned * share, cruise * share * K.FLOOR[kind][if air then "air" else "idle"] * dt)
+			local want = math.max(burned * share, cruise * share * (E.floor or K.FLOOR)[kind][if air then "air" else "idle"] * dt)
 			if math.abs(want - burned) > cap * 1e-7 then
 				last = math.clamp(level + burned - want, 0, cap)
 				E.fill(craft, last / cap)

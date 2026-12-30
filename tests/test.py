@@ -15,6 +15,6 @@ if os.path.exists(J):
     src+=mod('yl_notice','return {new=function() return {show=function(s) table.insert(W.all,"J:"..s) end, clear=function() end} end}')
     src+=mod('yl_fleet','return {water=function() return nil end, ground=function() return 5 end}')
 jacht='local JACHT=function(vise)\n'+rd(J+'/jacht_tanken.luau')+'\nend\n' if os.path.exists(J) else 'local JACHT=nil\n'
-src+=rd(D+'/test_wereld.luau')+'\nlocal function LAAD()\n cache={} '+rd(X+'/brandstof.luau')+'\nend\n'+jacht+rd(D+'/test_gevallen.luau')
+src+=rd(D+'/test_wereld.luau')+'\nlocal function LAAD()\n cache={} '+rd(X+'/brandstof.luau').replace('-- The general settings,','if W.inst then W.inst(ALL, BOAT, AIR) end --',1)+'\nend\n'+jacht+rd(D+'/test_gevallen.luau')
 p=os.path.join(T,'brandstof_test.luau'); open(p,'w',encoding='utf8').write(src)
 r=subprocess.run([L,p],capture_output=True,text=True,timeout=100); print(r.stdout[-6000:],r.stderr[-3000:]); sys.exit(r.returncode)

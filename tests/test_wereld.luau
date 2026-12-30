@@ -2,6 +2,7 @@
 local coroutine, os, io, debug, loadstring = nil, nil, nil, nil, nil -- die heeft VISE ook niet
 local function H(n) return string.pack("<I8", n) end
 function W.reset()
+	W.inst = nil
 	W.all, W.said, W.t, W.money, W.prompt, W.press, W.opt = {}, nil, 100, 5000, nil, false, {}
 	W.ent, W.next, W.req, W.stored, W.logs, W.water = {}, 10, {}, {}, {}, false
 	W.me, W.craft = H(1), H(2)

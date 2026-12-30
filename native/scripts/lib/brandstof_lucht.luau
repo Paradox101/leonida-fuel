@@ -92,7 +92,8 @@ local fill = Core.filler({ bank = bank, read = read, log = log, seconds = O.SECO
 local function put(h, f) if O.REAL_FUEL and V(h) then N("VEHICLE::_SET_PETROL_LEVEL_FRACTION", "h,f32->", h, f) end end
 local amounts = B.amounts(0x594C3A23, O.AMOUNTS)
 local nood = require("brandstof_nood")(B, O.EMERGENCY, 0x594C3A22, log, say, "Waiting on fuel truck")
-local burn, reburn = Core.burner({ read = read, fill = put, minutes = O.MINUTES }, use)
+local burn, reburn = Core.burner({ read = read, fill = put, minutes = O.MINUTES, floor = O.HELI_USE and O.PLANE_USE and {
+	heli = { air = O.HELI_USE.HOVER or 0.6, idle = O.HELI_USE.IDLE or 0.2 }, plane = { air = O.PLANE_USE.GLIDE or 0.2, idle = O.PLANE_USE.IDLE or 0.1 } } }, use)
 local warn = Pomp.warner(O.WARN)
 -- Alle tankplekken voor dit toestel. Vliegtuigen: alleen vliegvelden. Helipads op een vliegveld vallen onder dat vliegveld.
 local function spots(kind)
@@ -108,7 +109,7 @@ local function nearest(kind, x, y)
 end
 local px, py = 0, 0
 local function visible(x, y, z) return N("CAMERA::IS_SPHERE_VISIBLE", "v3,f32->b", x, y, z, 4.0) == true end
-local truck = Truck.new({ hose = O.HOSE, ground = ground, N = N, valid = V, log = log, visible = visible, player = function() return px, py end,
+local truck = Truck.new({ volume = O.VOLUME, hose = O.HOSE, ground = ground, N = N, valid = V, log = log, visible = visible, player = function() return px, py end,
 	models = { truck = vise.mm3_64("guardiantx2"), trailer = vise.mm3_64("trailerjetfuel"), driver = vise.mm3_64("s_m_x_aa_genmechanic_00") } })
 
 -- Het toestel dat de speler bestuurt.
@@ -159,7 +160,7 @@ local function searched(h, now, x, y, z)
 	if not ready then return end
 	site.search = nil
 	local fee, money, stop = O.TRUCK_FEE, bank(0), site.stop
-	if q and money and money > fee then
+	if q and money and (money > fee or site.unit <= 0) then
 		if bank(-fee) ~= money - fee then say("Payment failed.") site.done = now return end
 		say("Fuel truck is on its way.")
 		truck.call({ x = x, y = y, z = z, stop = stop, stand = if O.MECHANIC then stand(h, site.model, site.craft, x, y, z, q.ux, q.uy, stop) else nil, face = math.atan2(q.ux, -q.uy) }, q, now)
@@ -249,7 +250,7 @@ local function tick()
 		return
 	end
 	local wanted = N("PLAYER::GET_PLAYER_WANTED_LEVEL", "h->i32", p) ~= 0
-	if nood.tick(h, now, not wanted and (site.kind == "unknown" or site.kind == "none"), B.unit(O.PRICE_PAD, read(h), O.MAX_UNITS)) then hide() return end
+	if nood.tick(h, now, O.EMERGENCY.ON ~= false and not wanted and (site.kind == "unknown" or site.kind == "none"), B.unit(O.PRICE_PAD, read(h), O.MAX_UNITS)) then hide() return end
 	if wanted then hide() amounts.hide() return end
 	if site.kind ~= "field" and site.kind ~= "pad" then hide() return end
 	if now >= (site.look or 0) then
@@ -265,14 +266,15 @@ local function tick()
 	site.shown = true
 	amounts.tick(site.cap, site.level, site.unit)
 	local units = amounts.pick(site.cap, site.level, site.unit)
-	local fee = if site.kind == "field" then O.TRUCK_FEE else 0
-	if not prompt(string.format(if fee > 0 then "Call fuel truck ($%d)" else "Refuel ($%d)", Core.cost(units, site.unit) + fee)) then return end
+	local called = site.kind == "field" and O.FUEL_TRUCK ~= false
+	local fee = if called then O.TRUCK_FEE else 0
+	if not prompt(string.format(if called then "Call fuel truck (%s)" else "Refuel (%s)", B.price(Core.cost(units, site.unit) + fee))) then return end
 	hide()
 	amounts.hide()
 	site.units = if units >= site.cap - site.level then nil else units
-	if fee == 0 then begin(h, site.unit, now) return end
+	if not called then begin(h, site.unit, now) return end
 	local money = bank(0)
-	if not money or money <= fee then say(if money then "Not enough money in your bank account." else "Bank unavailable.") site.done = now return end
+	if not money or (money <= fee and site.unit > 0) then say(if money then "Not enough money in your bank account." else "Bank unavailable.") site.done = now return end
 	ghost = h
 	local stop = half(model) + 8
 	site.search = Route.new({ ground = ground, wet = wet, visible = visible, clear = clear, free = free }, x, y, z, stop)

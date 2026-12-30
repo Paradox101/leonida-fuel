@@ -2,14 +2,15 @@
 
 **Refuel boats, helicopters and planes in GTA VI story mode.** Call a fuel truck at an airfield, fill up on a helipad, moor at a boat pump, or get emergency fuel when you are stranded.
 
-![The fuel truck refuels a helicopter at an airfield](images/fuel-truck-refueling.jpg)
+![Leonida Fuel: a mechanic with a hose, the fuel truck and a helicopter](images/cover.jpg)
 
 ### [⬇ Download the latest version](https://github.com/Paradox101/leonida-fuel/releases/latest)
 
 ## Features
 
 ### 🚁 Helicopters and planes
-- **Fuel truck at airfields.** It drives up to you, fills your tank, turns around and leaves. If it can't reach you, the ground crew brings a hose.
+- **Fuel truck at airfields.** It finds its way around buildings and parked vehicles, with a trailer that swings through the bends. If it can't reach you, the ground crew brings a hose.
+- **A mechanic who does the work.** The driver gets out, walks to your aircraft with the nozzle, refuels it with pump sound and drives off again. A real hose lies on the ground behind them.
 - **Helipads and rooftops.** Land your helicopter and refuel on the spot.
 - **Fuel matters.** A full tank lasts about 30 minutes at cruise speed. Hovering, descending and idling use fuel too.
 
@@ -22,6 +23,8 @@
 - **Low fuel warnings** at 20% and 10%, with the nearest place to refuel. All known fuel spots then show on your map.
 - **Emergency fuel** at 5% or less, when there is no pump around. Expensive, and just enough to reach the next one.
 
+![The mechanic refuels a helicopter](images/mechanic-refueling.jpg)
+
 ![Calling the fuel truck](images/fuel-truck-called.jpg)
 
 ## Install
@@ -29,7 +32,7 @@
 **You need:** GTA VI story mode 1.0.2.1 and **VISE Luau**. Leonida Fuel does not work without VISE.
 
 1. **Back up your save** and close the game.
-2. **Download** `leonida-fuel-0.0.2.zip` from the [latest release](https://github.com/Paradox101/leonida-fuel/releases/latest) and unpack it.
+2. **Download** `leonida-fuel-0.1.0.zip` from the [latest release](https://github.com/Paradox101/leonida-fuel/releases/latest) and unpack it.
 3. **Copy the `native` folder** from the zip into your game folder, the one that already has a `native` folder. Choose to merge the folders if Windows asks.
 4. **Start story mode.** Land on a helipad or at an airfield with some fuel missing, and stand still. The refuel button appears at the bottom right.
 
@@ -38,20 +41,26 @@ It should look like this:
 ```
 Your game folder
 └─ native
+   ├─ plugins
+   │  └─ leonida-hose.asi
    └─ scripts
       ├─ brandstof.luau
+      ├─ brandstof_geluid
+      │  └─ 2 sound files
       └─ lib
          ├─ brandstof_basis.luau
          ├─ brandstof_boot.luau
-         └─ ... (10 files that start with brandstof_)
+         └─ ... (12 files that start with brandstof_)
 ```
+
+`leonida-hose.asi` only draws the hose. Leave it out if you don't want a plugin: everything else works without it. Its source code is in [`plugin`](https://github.com/Paradox101/leonida-fuel/tree/main/plugin).
 
 > [!IMPORTANT]
 > **Using Yacht Life: Extended?** Update it to [0.0.5 or newer](https://github.com/Paradox101/yacht-life-extended/releases/latest). Older versions keep their own refueling on, so you would get two buttons and could pay twice.
 
-**Update:** copy the new `native` folder over the old one. This resets your settings in `brandstof.luau`, so note your changes first.
+**Update:** close the game and copy the new `native` folder over the old one. This resets your settings in `brandstof.luau`, so note your changes first.
 
-**Remove:** delete `native\scripts\brandstof.luau` and all `brandstof_` files in `native\scripts\lib`.
+**Remove:** delete `native\scripts\brandstof.luau`, the folder `native\scripts\brandstof_geluid`, all `brandstof_` files in `native\scripts\lib`, and `native\plugins\leonida-hose.asi`.
 
 ## Controls
 
@@ -75,16 +84,33 @@ Stand still to refuel. A yacht has to be at anchor to use a pump.
 | Yacht | $350 to $500 for an empty tank |
 | Emergency fuel | $250 plus three times the normal price, fills up to 15% |
 
-You can change prices, fuel use, warnings and emergency fuel at the top of `native\scripts\brandstof.luau`. Changes work as soon as you save the file.
+Open `native\scripts\brandstof.luau` with Notepad. Changes work as soon as you save the file, also while you play. The most useful ones:
+
+| Setting | Default | What it does |
+| --- | --- | --- |
+| `EXTRA_FUEL` | `1` | A full tank lasts this many times longer. `2` = twice as long, `10` = you hardly ever refuel |
+| `PRICES` | `1` | All prices times this. `0.5` = half price, `0` = free |
+| `WARNINGS` | `true` | Messages when you are low on fuel |
+| `MAP_WHEN_LOW` | `true` | All fuel spots on the map when you are low on fuel |
+| `EMERGENCY_FUEL` | `true` | Emergency fuel when you are stranded |
+| `VOLUME` | `0.7` | Sound of the mechanic and the pump, `0` to `1` |
+| `FUEL_TRUCK` | `true` | `false`: refuel at once at airfields, without the truck |
+| `MECHANIC`, `HOSE` | `true` | The driver gets out, and the hose |
+| `TRUCK_SECONDS` | `20` | How long refueling with the truck takes |
+| `MINUTES` | `30` | How long a full aircraft tank lasts at cruise speed |
+| `HELI_USE`, `PLANE_USE` | | Fuel use while hovering, gliding and idling |
+| `YACHT_USE`, `SMALL_BOAT_USE` | `1/3`, `1` | Fuel use of boats, as part of the normal use |
+| `MAP_PUMPS` | `true` | Boat pumps and marinas on the map |
 
 ## Not working?
 
 - **No button?** Stand completely still for a few seconds. With a nearly full tank there is no button either.
-- **Still nothing?** Look in `native\vise.log` for lines with `[Leonida Fuel]`. You should see `0.0.2 loaded`. If not, check that the files are in the folders shown above.
+- **Still nothing?** Look in `native\vise.log` for lines with `[Leonida Fuel]`. You should see `0.1.0 loaded`. If not, check that the files are in the folders shown above.
+- **No hose?** Check that `leonida-hose.asi` is in `native\plugins` and restart the game: plugins only load at the start.
 - **Fuel jumps up and down?** Another mod may be changing it too. Set `REAL_FUEL = false` in the settings.
 - **Found a bug?** [Open an issue](https://github.com/Paradox101/leonida-fuel/issues) and add the `[Leonida Fuel]` lines from the log.
 
-This is an early version, tested on one PC and mostly with a helicopter. Refueling a plane has not been tested in the game yet. Not every marina on the map is sure to have a pump.
+This is an early version, tested on one PC and mostly with a helicopter. The mechanic has been tested with helicopters, not yet with planes. Not every marina on the map is sure to have a pump.
 
 ## Credits
 

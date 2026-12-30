@@ -6,6 +6,7 @@ local CONTEXT = 0xD51B784F -- E, of pijltje rechts
 
 -- Bankrekening van het spel: geeft het nieuwe saldo, of nil.
 function B.bank(d)
+	if d == 0 then d = 0 end -- geen -0
 	local ok, v = pcall(N, "VISE::_ADD_CASH", "u32,i64->i64", 0x545AA73A, d)
 	return if ok and type(v) == "number" and v >= 0 then v else nil
 end
@@ -14,6 +15,7 @@ function B.tank(h)
 	N("VEHICLE::_GET_VEHICLE_PETROL_CAPACITY_AND_LEVEL", "h,buf,buf->", h, cap, level)
 	return buffer.readf32(cap, 0), buffer.readf32(level, 0)
 end
+function B.price(n) return if n <= 0 then "free" else "$" .. n end
 -- Prijs per eenheid. Het spel telt sommige tanks in (honderd)duizenden; die kosten nooit meer dan `most` gewone eenheden.
 function B.unit(price, cap, most) return if cap and cap > most then price * most / cap else price end
 local floor, normal = buffer.create(32), buffer.create(64)
