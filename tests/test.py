@@ -1,0 +1,19 @@
+# Test buiten het spel: nagemaakte spelfuncties om de echte mod heen. Gebruik: python test.py <luau.exe> <tijdelijke map>
+import subprocess,sys,os,glob
+D=os.path.dirname(os.path.abspath(__file__)); X=D+'/../scripts'; L=sys.argv[1]; T=sys.argv[2]
+rd=lambda p:open(p,encoding='utf8').read().replace('--!nonstrict','')
+src='local W={}\nlocal vise={}\nlocal MODS={}\nlocal cache={}\nlocal function require(n) if not cache[n] then cache[n]=MODS[n]() end return cache[n] end\n'
+for p in glob.glob(X+'/lib/brandstof_*.luau'):
+    k=os.path.basename(p)[:-5]
+    if k!='brandstof_melding': src+=f'MODS["{k}"]=function()\n{rd(p)}\nend\n'
+src+='MODS["brandstof_melding"]=function() return {new=function() return {show=function(s) W.said=s table.insert(W.all,s) end} end} end\n'
+J=D+"/../../yacht-life/scripts"
+if os.path.exists(J):
+    mod=lambda n,b: f'MODS["{n}"]=function()\n'+b+'\nend\n'
+    src+=mod('jacht_tanken_kern',rd(J+'/lib/jacht_tanken_kern.luau'))
+    src+=mod('yl_notice','return {new=function() return {show=function(s) table.insert(W.all,"J:"..s) end, clear=function() end} end}')
+    src+=mod('yl_fleet','return {water=function() return nil end, ground=function() return 5 end}')
+jacht='local JACHT=function(vise)\n'+rd(J+'/jacht_tanken.luau')+'\nend\n' if os.path.exists(J) else 'local JACHT=nil\n'
+src+=rd(D+'/test_wereld.luau')+'\nlocal function LAAD()\n cache={} '+rd(X+'/brandstof.luau')+'\nend\n'+jacht+rd(D+'/test_gevallen.luau')
+p=os.path.join(T,'brandstof_test.luau'); open(p,'w',encoding='utf8').write(src)
+r=subprocess.run([L,p],capture_output=True,text=True,timeout=100); print(r.stdout[-6000:],r.stderr[-3000:]); sys.exit(r.returncode)

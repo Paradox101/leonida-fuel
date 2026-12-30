@@ -1,0 +1,292 @@
+--!nonstrict
+-- Helikopters en vliegtuigen: tankwagen op vliegvelden, direct tanken op helipads, en realistischer verbruik.
+local Core, Truck, Pomp = require("brandstof_kern"), require("brandstof_wagen"), require("brandstof_pomp")
+-- B: brandstof_basis, O: de instellingen voor de lucht
+return function(B, O)
+local N, V = B.N, B.valid
+local PAD_R = 25 -- meter rond een bekende helipad
+-- Vliegvelden: midden en straal in meters. Plaatsen: GTA VI Landmarks Data, gtadb.org (CC BY 4.0).
+local FIELDS = {
+	{ name = "Vice City International", x = -2550, y = -750, r = 1150 },
+	{ name = "Southpoint Airfield", x = -2776, y = -4330, r = 600 },
+	{ name = "Mariana County Airfield", x = -4106, y = -2917, r = 550 },
+	{ name = "Henry J Edwards Airport", x = -5908, y = -2475, r = 700 },
+	{ name = "Mile Zero Air Station", x = -6956, y = -6403, r = 900 },
+	{ name = "Wild Hog Airfield", x = -7245, y = 3379, r = 550 },
+	{ name = "Kelly County Airfield", x = -4254, y = 5527, r = 500 },
+	{ name = "Central Kelly Airstrip", x = -4238, y = 4071, r = 500 },
+	{ name = "Leonard County Airfield", x = -1573, y = 3339, r = 450 },
+	{ name = "Sundown Private Airfield", x = -817, y = 4360, r = 500 },
+	{ name = "Lummox County Airfield", x = -3607, y = 7823, r = 500 },
+	{ name = "Flying Whale Seaplanes", x = -6573, y = -460, r = 200, water = true },
+	{ name = "Sherwin Boatworks Seaplanes", x = -6373, y = -6694, r = 150, water = true }, -- GTA6MAP.IO
+}
+local PADS = { { x = -4404.9, y = 3849.5, name = "golf course" }, { x = -2776.7, y = -4209.8, name = "Southpoint" } } -- Real Garages: golfbaan en Southpoint
+for _, p in require("brandstof_helipads") do table.insert(PADS, p) end -- 59 helipads van GTA6MAP.IO
+local RAFI = { x = -7191.9, y = 3463.8, r = 22 } -- daar opent dezelfde knop Rafi's werkplaats
+
+local prompt, hide = B.button(0x594C3A21)
+local Notice = require("brandstof_melding").new()
+local function log(s) vise.log("[Leonida Fuel] air: " .. s) end
+local function say(s) Notice.show(s, 5) end
+
+local function read(h)
+	if not V(h) or N("ENTITY::DOES_ENTITY_EXIST", "h->b", h) ~= true then return nil end
+	local cap, level = B.tank(h)
+	if cap ~= cap or level ~= level or cap <= 0 or level < 0 or level > cap * 1.01 then return nil end
+	return cap, level
+end
+local bank = B.bank
+local function ground(x, y, z) return B.ground(x, y, z + 1.5) end
+local function wet(x, y, g) local w = B.water(x, y, g + 2) return w ~= nil and math.abs(w - g) < 6 and w > g end
+local hit, point, side, thing = buffer.create(32), buffer.create(32), buffer.create(32), buffer.create(32)
+local ghost -- het eigen toestel telt niet als obstakel
+local function clear(a, b, c, u, v, w)
+	local ray = N("SHAPETEST::START_EXPENSIVE_SYNCHRONOUS_SHAPE_TEST_LOS_PROBE", "v3,v3,i32,h,i32->i32", a, b, c, u, v, w, -1, ghost, 4)
+	return N("SHAPETEST::GET_SHAPE_TEST_RESULT", "i32,buf,buf,buf,buf,b->u32", ray, hit, point, side, thing, false) == 2 and buffer.readi32(hit, 0) == 0
+end
+-- Geen auto op de startplek. De straal ziet auto's op die afstand niet altijd.
+local function free(a, b, c)
+	local set = N("ITEMSETS::CREATE_ITEMSET", "b->i32", true)
+	N("ENTITY::_GET_ENTITIES_NEAR_POINT", "v3,f32,i32,i32->i32", a, b, c, 12, set, 2)
+	local n = N("ITEMSETS::GET_ITEMSET_SIZE", "i32->i32", set)
+	N("ITEMSETS::DESTROY_ITEMSET", "i32->", set)
+	return n == 0
+end
+local function half(model)
+	local a, b = buffer.create(32), buffer.create(32)
+	if not pcall(N, "MISC::GET_MODEL_DIMENSIONS", "u64,buf,buf->", model, a, b) then return 8 end
+	local r = math.max(buffer.readf32(b, 0) - buffer.readf32(a, 0), buffer.readf32(b, 4) - buffer.readf32(a, 4)) / 2
+	return if r == r and r > 2 and r < 60 then r else 8
+end
+
+-- Bewaard: eigen helipads en het gemeten verbruik
+local function load(k) local ok, v = pcall(vise.storage.get, k) return if ok and type(v) == "table" then v else {} end
+local function store(k, v) local ok, e = pcall(vise.storage.set, k, v) if not ok then log("could not save " .. k .. ": " .. tostring(e)) end end
+local pads, use = {}, {}
+for _, p in PADS do table.insert(pads, p) end
+for _, p in load("pads") do if type(p) == "table" and type(p.x) == "number" and type(p.y) == "number" then Core.add(pads, p.x, p.y, 10) end end
+for k, m in load("use") do if type(m) == "table" and type(m.s) == "number" and type(m.u) == "number" and type(m.top) == "number" and type(m.gs) == "number" and type(m.gu) == "number" then use[k] = m end end
+
+-- Lampen van een helipad op de grond; een kleine zoekactie, een keer per landing.
+local LAMPS = { [vise.mm3_64("prop_am_light_helipad_rig_06a")] = true, [vise.mm3_64("prop_am_light_helipad_02a")] = true }
+local Find = Pomp.find
+local function lamps(x, y, z) return Find({ N = N, valid = V }, x, y, z, 15, LAMPS) ~= nil end
+
+local fill = Core.filler({ bank = bank, read = read, log = log, seconds = O.SECONDS,
+	fill = function(h, f) if V(h) then N("VEHICLE::_SET_PETROL_LEVEL_FRACTION", "h,f32->", h, f) end end })
+local function put(h, f) if O.REAL_FUEL and V(h) then N("VEHICLE::_SET_PETROL_LEVEL_FRACTION", "h,f32->", h, f) end end
+local amounts = B.amounts(0x594C3A23, O.AMOUNTS)
+local nood = require("brandstof_nood")(B, O.EMERGENCY, 0x594C3A22, log, say)
+local burn, reburn = Core.burner({ read = read, fill = put, minutes = O.MINUTES }, use)
+local warn = Pomp.warner(O.WARN)
+-- Alle tankplekken voor dit toestel. Vliegtuigen: alleen vliegvelden. Helipads op een vliegveld vallen onder dat vliegveld.
+local function spots(kind)
+	local t = table.clone(FIELDS)
+	if kind == "heli" then for _, p in pads do if not Core.field(FIELDS, p.x, p.y) and Core.far(p.x, p.y, RAFI.x, RAFI.y) > RAFI.r then table.insert(t, p) end end end
+	return t
+end
+-- De dichtstbijzijnde; bij een vliegveld telt de rand.
+local function nearest(kind, x, y)
+	local best, d
+	for _, f in spots(kind) do local q = math.max(0, Core.far(x, y, f.x, f.y) - (f.r or 0)) if not d or q < d then best, d = f, q end end
+	return (if best.r then "airfield: " .. best.name elseif best.name then "helipad: " .. best.name else "helipad: your saved spot"), d
+end
+local px, py = 0, 0
+local function visible(x, y, z) return N("CAMERA::IS_SPHERE_VISIBLE", "v3,f32->b", x, y, z, 4.0) == true end
+local truck = Truck.new({ N = N, valid = V, log = log, visible = visible, player = function() return px, py end,
+	models = { truck = vise.mm3_64("guardiantx2"), trailer = vise.mm3_64("trailerjetfuel"), driver = vise.mm3_64("s_m_x_aa_genmechanic_00") } })
+
+-- Het toestel dat de speler bestuurt.
+local kinds = {}
+local function craft(p)
+	if not N("PED::IS_PED_IN_ANY_VEHICLE", "h,b,b,b->b", p, false, false, false) then return end
+	local h = N("PED::GET_VEHICLE_PED_IS_USING", "h,b->h", p, false)
+	if not V(h) then return end
+	local m = N("ENTITY::GET_ENTITY_MODEL", "h->u64", h)
+	if kinds[m] == nil then
+		kinds[m] = if N("VEHICLE::IS_THIS_MODEL_A_HELI", "u64->b", m) then "heli" elseif N("VEHICLE::IS_THIS_MODEL_A_PLANE", "u64->b", m) then "plane" else false
+	end
+	if not kinds[m] or N("VEHICLE::GET_PED_IN_VEHICLE_SEAT", "h,i32->h", h, -1) ~= p then return end
+	return h, kinds[m], m
+end
+
+-- Waar sta ik? Een keer per landing uitgezocht.
+local function place(kind, x, y, z)
+	if Core.far(x, y, RAFI.x, RAFI.y) <= RAFI.r then return { kind = "rafi" } end
+	-- Een helipad gaat voor: die op het dak van een vliegveld haalt de tankwagen niet.
+	local known = kind == "heli" and Core.pad(pads, x, y, PAD_R)
+	if known then return { kind = "pad", unit = O.PRICE_PAD, name = "helipad " .. (known.name or "saved") } end
+	local f = Core.field(FIELDS, x, y)
+	if f then return { kind = if f.water then "pad" else "field", unit = O.PRICE_FIELD, name = f.name } end
+	if kind ~= "heli" then return { kind = "none" } end
+	local roof, low, seen = Core.roof(ground, x, y, z, 12, 0.5)
+	if roof then return { kind = "pad", unit = O.PRICE_PAD, name = string.format("roof (%d of %d low)", low, seen) } end
+	if lamps(x, y, z) then return { kind = "pad", unit = O.PRICE_PAD, name = "helipad lights" } end
+	return { kind = "unknown", name = string.format("no pad known (%d of %d low)", low, seen) }
+end
+
+local site, still, nextSave, dirty = nil, nil, 0, false
+local function finish(why, now)
+	local _, text = fill.stop(why)
+	hide()
+	if text then say(text) end
+	truck.leave(now)
+	if site then site.done = now end
+end
+local function begin(h, unit, now)
+	local ok, why = fill.start(h, now, unit, site and site.units)
+	hide()
+	if not ok then say(why) truck.leave(now) if site then site.done = now end end
+end
+local function searched(h, now, x, y, z)
+	local ready, q
+	for _ = 1, 3 do
+		ready, q = site.search()
+		if ready then break end
+	end
+	if not ready then return end
+	site.search = nil
+	local fee, money, stop = O.TRUCK_FEE, bank(0), site.stop
+	if q and money and money > fee then
+		if bank(-fee) ~= money - fee then say("Payment failed.") site.done = now return end
+		say("Fuel truck is on its way.")
+		truck.call({ x = x, y = y, z = z, stop = stop }, q, now)
+	else
+		log("no route for the truck")
+		say("No room for the fuel truck. The ground crew brings a hose.")
+		begin(h, site.unit, now)
+	end
+end
+local low = B.lowmap("lf_air_low", "Aircraft Fuel", log)
+local spotsFor, spotList
+local function chart(h, kind)
+	if not h then low(nil) spotsFor = nil return end
+	if spotsFor ~= h then low(nil) spotsFor, spotList = h, spots(kind) end
+	local cap, level = read(h)
+	low(if cap then level / cap else nil, O.MAP, spotList)
+end
+local function tick()
+	local p, now = N("PLAYER::PLAYER_PED_ID", "->h"), N("MISC::GET_GAME_TIMER", "->i32") / 1000
+	if not V(p) then return end
+	px, py = N("ENTITY::GET_ENTITY_COORDS", "h,b->v3", p, true)
+	local h, kind, model = craft(p)
+	local x, y, z, on
+	chart(h, kind)
+	if h then
+		x, y, z = N("ENTITY::GET_ENTITY_COORDS", "h,b->v3", h, true)
+		local air = N("ENTITY::IS_ENTITY_IN_AIR", "h->b", h) == true
+		on = N("ENTITY::GET_ENTITY_SPEED", "h->f32", h) < 0.6 and not air
+		if fill.busy() or nood.busy() then reburn()
+		else
+			local save, left = burn(h, model, kind, now, air, N("VEHICLE::GET_IS_VEHICLE_ENGINE_RUNNING", "h->b", h) == true)
+			dirty = dirty or save == true
+			local hit = left and warn(h, left)
+			if hit then
+				local name, d = nearest(kind, x, y)
+				say(string.format("%s: %d%%. Nearest %s, %.1f km.", if hit <= 0.1 then "Fuel almost empty" else "Low fuel", math.floor(left * 100), name, d / 1000))
+			end
+		end
+	end
+	if dirty and now >= nextSave then nextSave, dirty = now + 60, false store("use", use) end
+
+	-- Weggevlogen, verschoven of uitgestapt: afrekenen, en de wagen gaat weg.
+	if site and (h ~= site.h or not on or Core.far(x, y, site.x, site.y) > 4) then
+		if fill.busy() then finish("left the spot", now)
+		elseif truck.state() then
+			if truck.state() ~= "leave" then say("Fuel truck cancelled.") end
+			truck.leave(now)
+		end
+		site, still = nil, nil
+		hide()
+		amounts.reset()
+	end
+	local news = truck.tick(now)
+	if site and site.shown and (fill.busy() or truck.state() or site.search) then site.shown = false amounts.hide() end
+	if not on then still = nil hide() amounts.hide() nood.tick(nil, now) return end
+	if not site then
+		still = still or now
+		if now - still < 1.5 then return end
+		site = place(kind, x, y, z)
+		site.h, site.x, site.y, site.z, site.t = h, x, y, z, now
+		log(string.format("landed at %.0f, %.0f, %.0f: %s %s", x, y, z, site.kind, site.name or ""))
+	end
+	if fill.busy() then
+		local why = fill.step(now)
+		if why then finish(why, now) return end
+		if now >= (site.tell or 0) then site.tell, site.text = now + 2, fill.text() end
+		if prompt(site.text) then finish("stopped", now) end
+		return
+	end
+	if news == "arrived" then say("Fuel truck is here. Refueling.") begin(h, site.unit, now) return end
+	if news == "failed" and site.kind == "field" then
+		bank(O.TRUCK_FEE) -- voorrijkosten terug
+		say("The fuel truck can't reach you. The ground crew brings a hose.")
+		begin(h, site.unit, now)
+		return
+	end
+	if site.search then searched(h, now, x, y, z) return end
+	local state = truck.state()
+	if site.done and (now - site.done < 4 or state) then hide() return end
+	if state == "leave" then hide() return end
+	if state then
+		if prompt("Cancel fuel truck") then hide() truck.leave(now) site.done = now say("Fuel truck cancelled.") end
+		return
+	end
+	local wanted = N("PLAYER::GET_PLAYER_WANTED_LEVEL", "h->i32", p) ~= 0
+	if nood.tick(h, now, not wanted and (site.kind == "unknown" or site.kind == "none"), O.PRICE_PAD) then hide() return end
+	if wanted then hide() amounts.hide() return end
+	if site.kind == "unknown" then
+		if now - site.t > 8 and not site.done and prompt("Save this spot as helipad") then
+			hide()
+			if Core.add(pads, x, y, 10) then
+				local mine = {}
+				for i = #PADS + 1, #pads do table.insert(mine, pads[i]) end
+				store("pads", mine)
+			end
+			say("Helipad saved. You can refuel here from now on.")
+			site = nil
+		end
+		return
+	end
+	if site.kind ~= "field" and site.kind ~= "pad" then return end
+	if now >= (site.look or 0) then
+		site.look = now + 1
+		local cap, level = read(h)
+		local price = if cap and level < cap * 0.98 then Core.cost(cap - level, site.unit) else nil
+		-- Stationair draaien kost iets: de knop niet voor elke dollar opnieuw maken.
+		if not price or not site.offer or math.abs(price - site.offer) >= 10 then site.offer, site.cap, site.level = price, cap, level end
+	end
+	if not site.offer then hide() amounts.hide() return end
+	site.shown = true
+	amounts.tick(site.cap, site.level, site.unit)
+	local units = amounts.pick(site.cap, site.level, site.unit)
+	local fee = if site.kind == "field" then O.TRUCK_FEE else 0
+	if not prompt(string.format(if fee > 0 then "Call fuel truck ($%d)" else "Refuel ($%d)", Core.cost(units, site.unit) + fee)) then return end
+	hide()
+	amounts.hide()
+	site.units = if units >= site.cap - site.level then nil else units
+	if fee == 0 then begin(h, site.unit, now) return end
+	local money = bank(0)
+	if not money or money <= fee then say(if money then "Not enough money in your bank account." else "Bank unavailable.") site.done = now return end
+	ghost = h
+	local stop = half(model) + 8
+	site.search = Core.spawner({ ground = ground, wet = wet, visible = visible, clear = clear, free = free }, x, y, z, stop)
+	site.stop = stop
+end
+local lastError
+local function guarded()
+	local ok, e = pcall(tick)
+	if not ok and tostring(e) ~= lastError then lastError = tostring(e) pcall(hide) pcall(amounts.hide) log("error: " .. lastError) end
+end
+local function unload()
+	pcall(function() if fill.busy() then fill.stop("script reloaded") end end)
+	pcall(hide)
+	pcall(truck.clear)
+	pcall(low, nil)
+	pcall(amounts.hide)
+	pcall(nood.unload)
+	if dirty then store("use", use) end
+end
+return { tick = guarded, unload = unload }
+end
