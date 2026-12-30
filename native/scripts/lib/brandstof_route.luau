@@ -40,6 +40,7 @@ end
 function R.new(E, x, y, z, stop)
 	local cells, bans, heap, cost, from, shut = {}, {}, {}, {}, {}, {}
 	local tries, best = 0, nil
+	z = E.ground(x, y, z) or z - 1.5 -- het midden van een toestel zit een stuk boven de grond
 	local function pos(i, j) return x + i * C, y + j * C end
 	local function near(i, j) return math.sqrt(i * i + j * j) * C end
 	-- Hoogte van een vakje waar de wagen kan rijden, of false. g: hoogte van het buurvakje.

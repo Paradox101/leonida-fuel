@@ -57,6 +57,9 @@ T("tanken met de wagen duurt 20 seconden, ook voor een kwart tank", function(laa
 	local c = W.ent[W.craft] c.level = 45 laad() W.at(-7245, 3100, 6) W.run(3) W.pushed(1) local a, b for _ = 1, 900 do W.run(0.1) if not a and c.level > 45.05 then a = W.t end if W.has("Tank full") then b = W.t break end end
 	assert(a and b and b - a > 18 and b - a < 22, tostring(b and b - a))
 end)
+T("hoog toestel (midden 1,7 en 3 m boven de grond): de wagen komt gewoon", function(laad)
+	for _, z in { 6.7, 8 } do W.reset() laad() W.at(-7245, 3100, z) W.run(3) W.pushed(1) W.run(35) assert(W.has("Fuel truck is here"), "geen wagen op " .. z) end
+end)
 T("tankwagen blijft altijd uit de buurt van het toestel", function(laad)
 	W.dicht = nil laad() W.at(-7245, 3100, 6) W.run(3) W.pushed(1) W.run(25) local d = W.dicht assert(d > 13 and d < 22, d) W.run(150) assert(W.dicht >= d - 0.01, W.dicht) eq(W.count(), 0)
 end)
