@@ -14,6 +14,8 @@ function B.tank(h)
 	N("VEHICLE::_GET_VEHICLE_PETROL_CAPACITY_AND_LEVEL", "h,buf,buf->", h, cap, level)
 	return buffer.readf32(cap, 0), buffer.readf32(level, 0)
 end
+-- Prijs per eenheid. Het spel telt sommige tanks in (honderd)duizenden; die kosten nooit meer dan `most` gewone eenheden.
+function B.unit(price, cap, most) return if cap and cap > most then price * most / cap else price end
 local floor, normal = buffer.create(32), buffer.create(64)
 -- Grond onder x, y, gezocht vanaf hoogte z.
 function B.ground(x, y, z)

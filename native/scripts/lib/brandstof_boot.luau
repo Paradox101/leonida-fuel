@@ -108,7 +108,7 @@ local function found(q)
 end
 
 local amounts = B.amounts(0x594C3A03, O.AMOUNTS)
-local E = { N = N, amounts = amounts, valid = vise.native.handle_valid, boat = boat, unit = O.UNIT_PRICE, bank = B.bank, tank = B.tank, pumps = pumps, 
+local E = { N = N, amounts = amounts, valid = vise.native.handle_valid, boat = boat, unit = function(kind, cap) return if kind.full then kind.full / cap else B.unit(O.UNIT_PRICE, cap, O.MAX_UNITS) end, bank = B.bank, tank = B.tank, pumps = pumps, 
 	seconds = O.SECONDS, prompt = prompt, say = say, log = log, found = found,
 	save = function(t) local ok, e = pcall(vise.storage.set, "fuel", t) if not ok then log("could not save the tank: " .. tostring(e)) end end }
 local S = Core.new(E)
@@ -181,7 +181,7 @@ local function tick()
 		if h then
 			local cap = B.tank(h)
 			local calm = N("ENTITY::GET_ENTITY_SPEED", "h->f32", h) < 3 and N("PLAYER::GET_PLAYER_WANTED_LEVEL", "h->i32", p) == 0
-			nood.tick(h, now, calm and not S.offer() and not S.busy() and cap > 0, if kind.full and cap > 0 then kind.full / cap else O.UNIT_PRICE)
+			nood.tick(h, now, calm and not S.offer() and not S.busy() and cap > 0, if cap > 0 then E.unit(kind, cap) else O.UNIT_PRICE)
 		else nood.tick(nil, now) end
 	end)
 	if not p or not now or not vise.native.handle_valid(p) then return end

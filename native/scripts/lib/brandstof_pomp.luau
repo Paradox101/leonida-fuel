@@ -245,7 +245,7 @@ function K.new(E)
 			if pump then
 				local cap, level = read(h)
 				if not cap then why = "tank unreadable" elseif level > cap * 0.98 then why = "tank full" if order then order = nil E.say("Captain: the tank is full already.") end
-				else tcap, tlevel, tunit = cap, level, kind.full and kind.full / cap or E.unit
+				else tcap, tlevel, tunit = cap, level, E.unit(kind, cap)
 					offer, why = cost(cap - level, tunit), string.format("tank %.1f / %.1f", level, cap) end
 			end
 			local key = if offer then "ready" else why
@@ -259,7 +259,7 @@ function K.new(E)
 			local cap, level = read(h)
 			if not cap then return end
 			if not money or money < 1 then order = nil E.say(if money then "Not enough money in your bank account." else "Bank unavailable.") return end
-			local unit = kind.full and kind.full / cap or E.unit
+			local unit = E.unit(kind, cap)
 			-- Too little money for a full tank: fill up to what the balance covers.
 			busy = { h = h, t = now, step = now, tell = now, cap = cap, from = level, level = level, unit = unit, budget = money, goal = math.min(cap, level + money / unit, level + (if order then cap else E.amounts.pick(cap, level, unit))) }
 		end

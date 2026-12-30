@@ -1,8 +1,9 @@
 --!nonstrict
--- Leonida Fuel 0.0.1: refueling for boats, helicopters and planes. All settings are here.
+-- Leonida Fuel 0.0.2: refueling for boats, helicopters and planes. All settings are here.
 local BOAT = {
 	FULL_PRICE = { dibnah = 500, calder = 350, yakuruna = 500 }, -- yachts: dollars for an empty tank; you pay for the missing part
 	UNIT_PRICE = 500 / 450, -- other boats: dollars per unit
+	MAX_UNITS = 450, -- a bigger tank costs as much as this many units: the game counts some tanks in thousands
 	YACHT_USE = 1 / 3, -- part of the normal consumption that a yacht uses (1 = as the game does it)
 	SECONDS = 15, -- for a completely empty tank
 	WARN = { 0.2, 0.1 }, -- warn at this part of the tank
@@ -14,6 +15,7 @@ local BOAT = {
 local AIR = {
 	PRICE_FIELD = 10, -- dollars per unit at an airfield (a SuperVolito has a tank of 60)
 	PRICE_PAD = 12, -- at a helipad
+	MAX_UNITS = 250, -- a bigger tank costs as much as this many units: the game counts some planes in hundreds of thousands
 	TRUCK_FEE = 50, -- call-out fee of the fuel truck
 	SECONDS = 20, -- for a completely empty tank
 	MINUTES = 30, -- how long a full tank lasts at cruise speed (the game itself: about 15)
@@ -30,4 +32,4 @@ vise.on_tick(function()
 	for _, p in parts do p.tick() end
 end)
 vise.on_unload(function() for _, p in parts do pcall(p.unload) end end)
-vise.log("[Leonida Fuel] 0.0.1 loaded")
+vise.log("[Leonida Fuel] 0.0.2 loaded")

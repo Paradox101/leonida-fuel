@@ -29,7 +29,7 @@
 **You need:** GTA VI story mode 1.0.2.1 and **VISE Luau**. Leonida Fuel does not work without VISE.
 
 1. **Back up your save** and close the game.
-2. **Download** `leonida-fuel-0.0.1.zip` from the [latest release](https://github.com/Paradox101/leonida-fuel/releases/latest) and unpack it.
+2. **Download** `leonida-fuel-0.0.2.zip` from the [latest release](https://github.com/Paradox101/leonida-fuel/releases/latest) and unpack it.
 3. **Copy the `native` folder** from the zip into your game folder, the one that already has a `native` folder. Choose to merge the folders if Windows asks.
 4. **Start story mode.** Land on a helipad or at an airfield with some fuel missing, and stand still. The refuel button appears at the bottom right.
 
@@ -70,8 +70,8 @@ Stand still to refuel. A yacht has to be at anchor to use a pump.
 
 | | Default |
 | --- | --- |
-| Airfield | $10 per unit, plus $50 for the truck |
-| Helipad | $12 per unit |
+| Airfield | $10 per unit, at most $2500 for a tank, plus $50 for the truck |
+| Helipad | $12 per unit, at most $3000 for a tank |
 | Yacht | $350 to $500 for an empty tank |
 | Emergency fuel | $250 plus three times the normal price, fills up to 15% |
 
@@ -80,7 +80,7 @@ You can change prices, fuel use, warnings and emergency fuel at the top of `nati
 ## Not working?
 
 - **No button?** Stand completely still for a few seconds. With a nearly full tank there is no button either.
-- **Still nothing?** Look in `native\vise.log` for lines with `[Leonida Fuel]`. You should see `0.0.1 loaded`. If not, check that the files are in the folders shown above.
+- **Still nothing?** Look in `native\vise.log` for lines with `[Leonida Fuel]`. You should see `0.0.2 loaded`. If not, check that the files are in the folders shown above.
 - **Fuel jumps up and down?** Another mod may be changing it too. Set `REAL_FUEL = false` in the settings.
 - **Found a bug?** [Open an issue](https://github.com/Paradox101/leonida-fuel/issues) and add the `[Leonida Fuel]` lines from the log.
 

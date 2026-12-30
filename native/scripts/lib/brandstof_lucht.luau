@@ -233,12 +233,14 @@ local function tick()
 		return
 	end
 	local wanted = N("PLAYER::GET_PLAYER_WANTED_LEVEL", "h->i32", p) ~= 0
-	if nood.tick(h, now, not wanted and (site.kind == "unknown" or site.kind == "none"), O.PRICE_PAD) then hide() return end
+	if nood.tick(h, now, not wanted and (site.kind == "unknown" or site.kind == "none"), B.unit(O.PRICE_PAD, read(h), O.MAX_UNITS)) then hide() return end
 	if wanted then hide() amounts.hide() return end
 	if site.kind ~= "field" and site.kind ~= "pad" then hide() return end
 	if now >= (site.look or 0) then
 		site.look = now + 1
 		local cap, level = read(h)
+		site.base = site.base or site.unit
+		site.unit = B.unit(site.base, cap, O.MAX_UNITS)
 		local price = if cap and level < cap * 0.98 then Core.cost(cap - level, site.unit) else nil
 		-- Stationair draaien kost iets: de knop niet voor elke dollar opnieuw maken.
 		if not price or not site.offer or math.abs(price - site.offer) >= 10 then site.offer, site.cap, site.level = price, cap, level end
