@@ -8,6 +8,8 @@
 
 ## Features
 
+![Overview of all features](images/features.jpg)
+
 ### 🚁 Helicopters and planes
 - **Fuel truck at airfields.** It finds its way around buildings and parked vehicles, with a trailer that swings through the bends. If it can't reach you, the ground crew brings a hose.
 - **A mechanic who does the work.** The driver gets out, walks to your aircraft with the nozzle, refuels it with pump sound and drives off again. A real hose lies on the ground behind them.
