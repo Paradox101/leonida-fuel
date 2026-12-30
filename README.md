@@ -35,34 +35,37 @@
 
 1. **Back up your save** and close the game.
 2. **Download** `leonida-fuel-0.1.0.zip` from the [latest release](https://github.com/Paradox101/leonida-fuel/releases/latest) and unpack it.
-3. **Copy the `native` folder** from the zip into your game folder, the one that already has a `native` folder. Choose to merge the folders if Windows asks.
-4. **Start story mode.** Land on a helipad or at an airfield with some fuel missing, and stand still. The refuel button appears at the bottom right.
+3. **Find your VISE folder:** the one that contains `vise.log`. On Tequila Native that is the `native` folder, on other ports it is usually the folder of the program that runs the game. No `vise.log`? Start the game once with VISE installed.
+4. **Copy the `scripts` and `plugins` folders** from the `native` folder in the zip into your VISE folder. Choose to merge the folders if Windows asks.
+5. **Start story mode.** Land on a helipad or at an airfield with some fuel missing, and stand still. The refuel button appears at the bottom right.
 
 It should look like this:
 
 ```
-Your game folder
-└─ native
-   ├─ plugins
-   │  └─ leonida-hose.asi
-   └─ scripts
-      ├─ brandstof.luau
-      ├─ brandstof_geluid
-      │  └─ 2 sound files
-      └─ lib
-         ├─ brandstof_basis.luau
-         ├─ brandstof_boot.luau
-         └─ ... (12 files that start with brandstof_)
+Your VISE folder
+├─ vise.log
+├─ plugins
+│  └─ leonida-hose.asi
+└─ scripts
+   ├─ brandstof.luau
+   ├─ brandstof_geluid
+   │  └─ 2 sound files
+   └─ lib
+      ├─ brandstof_basis.luau
+      ├─ brandstof_boot.luau
+      └─ ... (12 files that start with brandstof_)
 ```
+
+**Other ports:** the mod only uses VISE, so it should work on every port that VISE supports. It has only been tested on Tequila Native. On a Linux build without Wine or Proton the hose does not work, the rest should.
 
 `leonida-hose.asi` only draws the hose. Leave it out if you don't want a plugin: everything else works without it. Its source code is in [`plugin`](https://github.com/Paradox101/leonida-fuel/tree/main/plugin).
 
 > [!IMPORTANT]
 > **Using Yacht Life: Extended?** Update it to [0.0.5 or newer](https://github.com/Paradox101/yacht-life-extended/releases/latest). Older versions keep their own refueling on, so you would get two buttons and could pay twice.
 
-**Update:** close the game and copy the new `native` folder over the old one. This resets your settings in `brandstof.luau`, so note your changes first.
+**Update:** close the game and copy the new `scripts` and `plugins` folders over the old ones. This resets your settings in `brandstof.luau`, so note your changes first.
 
-**Remove:** delete `native\scripts\brandstof.luau`, the folder `native\scripts\brandstof_geluid`, all `brandstof_` files in `native\scripts\lib`, and `native\plugins\leonida-hose.asi`.
+**Remove:** delete `scripts\brandstof.luau`, the folder `scripts\brandstof_geluid`, all `brandstof_` files in `scripts\lib`, and `plugins\leonida-hose.asi`.
 
 ## Controls
 
@@ -86,7 +89,7 @@ Stand still to refuel. A yacht has to be at anchor to use a pump.
 | Yacht | $350 to $500 for an empty tank |
 | Emergency fuel | $250 plus three times the normal price, fills up to 15% |
 
-Open `native\scripts\brandstof.luau` with Notepad. Changes work as soon as you save the file, also while you play. The most useful ones:
+Open `scripts\brandstof.luau` with Notepad. Changes work as soon as you save the file, also while you play. The most useful ones:
 
 | Setting | Default | What it does |
 | --- | --- | --- |
@@ -107,8 +110,8 @@ Open `native\scripts\brandstof.luau` with Notepad. Changes work as soon as you s
 ## Not working?
 
 - **No button?** Stand completely still for a few seconds. With a nearly full tank there is no button either.
-- **Still nothing?** Look in `native\vise.log` for lines with `[Leonida Fuel]`. You should see `0.1.0 loaded`. If not, check that the files are in the folders shown above.
-- **No hose?** Check that `leonida-hose.asi` is in `native\plugins` and restart the game: plugins only load at the start.
+- **Still nothing?** Look in `vise.log` for lines with `[Leonida Fuel]`. You should see `0.1.0 loaded`. If not, check that the files are in the folders shown above.
+- **No hose?** Check that `leonida-hose.asi` is in `plugins` and restart the game: plugins only load at the start.
 - **Fuel jumps up and down?** Another mod may be changing it too. Set `REAL_FUEL = false` in the settings.
 - **Found a bug?** [Open an issue](https://github.com/Paradox101/leonida-fuel/issues) and add the `[Leonida Fuel]` lines from the log.
 
