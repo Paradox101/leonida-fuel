@@ -5,8 +5,8 @@ local C = W.craft
 T("vliegveld: tankwagen komt, tankt, rekent af en verdwijnt", function(laad)
 	laad() W.at(-7245, 3100, 6) W.run(3)
 	eq(W.prompt, "Call fuel truck ($450)") W.pushed(1)
-	eq(W.money, 4950) W.run(3) eq(W.count(), 3)
-	W.run(25) assert(W.has("Fuel truck is here")) W.run(45)
+	eq(W.money, 4950) W.run(5) eq(W.count(), 3)
+	W.run(28) assert(W.has("Fuel truck is here")) W.run(45)
 	assert(W.ent[W.craft].level > 58.8) assert(W.has("Tank full"))
 	assert(W.money <= 4552 and W.money >= 4549, W.money)
 	W.run(130) eq(W.count(), 0) eq(W.prompt, nil)
@@ -27,7 +27,7 @@ end)
 local function monteur(laad, soort, sec) W.mon = soort laad() W.at(-7245, 3100, 6) W.run(3) W.pushed(1) W.run(sec) end
 T("monteur: pistool in de hand, houding en geluid bij het toestel, daarna alles opgeruimd", function(laad)
 	monteur(laad, nil, 24) for _ = 1, 40 do if W.houding then break end W.run(1) end
-	assert(W.slang, "geen slang") local lang = tonumber(string.match(W.slang, "[%d%.]+$")) assert(lang > 10 and lang < 30, lang)
+	assert(W.slang, "geen slang") local lang, stuks = 0, 0 for _, l in W.slang do lang += l stuks += 1 end print(string.format("   slang %.1f m in %d stukken, monteur op %.1f m", lang, stuks, W.ver_af)) assert(lang > 6 and lang < 25, lang) W.run(3) assert(W.slang[0] < 1.8, W.slang[0])
 	assert(W.houding) assert(W.pistool()) assert(W.ver_af < 8, W.ver_af) assert(W.geluid["brandstof_geluid/pomp.wav"] >= 1)
 	W.run(40) eq(W.slang, nil) eq(W.houding, false) eq(W.pistool(), nil) eq(W.geluid["brandstof_geluid/pak.wav"], 2) assert(W.has("Tank full")) W.run(140) eq(W.count(), 0)
 end)
@@ -37,10 +37,25 @@ for _, soort in { "zit", "loop", "in", "geen", "laat" } do
 	end)
 end
 T("wegvliegen terwijl de monteur loopt: hij stapt weer in, niets betaald behalve voorrijden", function(laad)
-	monteur(laad, nil, 34) assert(W.has("Fuel truck is here")) W.at(-7000, 3100, 60) W.ent[W.craft].air = true W.run(160) eq(W.count(), 0) eq(W.pistool(), nil) eq(W.money, 4950)
+	monteur(laad, nil, 0) for _ = 1, 600 do if W.slang then break end W.run(0.1) end W.run(2) assert(W.slang) assert(W.has("Fuel truck is here")) W.at(-7000, 3100, 60) W.ent[W.craft].air = true W.run(160) eq(W.count(), 0) eq(W.pistool(), nil) eq(W.money, 4950)
 end)
 T("herladen met de monteur buiten: alles weg", function(laad)
 	monteur(laad, nil, 40) assert(W.slang) W.unload() eq(W.slang, nil) eq(W.count(), 0) eq(W.pistool(), nil)
+end)
+-- Hoeken: een U-vormig gebouw om het toestel, open aan de oostkant (daar kijkt de speler niet heen in deze wereld).
+local function binnen(a, b, u, v, x1, y1, x2, y2) for s = 0, 1, 0.1 do local p, q = a + (u - a) * s, b + (v - b) * s if p >= x1 and p <= x2 and q >= y1 and q <= y2 then return true end end return false end
+T("gebouwen in de weg: hij rijdt eromheen, raakt niets, en de kar scharniert", function(laad)
+	local X, Y = -7245, 3100
+	local muren = { { X - 40, Y - 40, X - 36, Y + 40 }, { X - 40, Y + 36, X + 40, Y + 40 }, { X - 40, Y - 40, X + 40, Y - 36 }, { X + 60, Y - 60, X + 64, Y + 30 } }
+	W.muur = function(a, b, u, v) for _, m in muren do if binnen(a, b, u, v, m[1], m[2], m[3], m[4]) then return true end end return false end
+	W.bezet = function(a, b) return a > X + 38 and a < X + 66 and b < Y - 44 and b > Y - 64 end -- een rij auto's in de zuidelijke doorgang
+	W.knik = 0 laad() W.at(X, Y, 6) W.run(3) W.press = true
+	for _ = 1, 700 do W.run(0.1) for _, e in W.ent do if e.model == "guardiantx2" or e.model == "trailerjetfuel" then for _, m in muren do assert(not (e.x > m[1] - 1 and e.x < m[3] + 1 and e.y > m[2] - 1 and e.y < m[4] + 1), string.format("%s in de muur op %.0f, %.0f", e.model, e.x - X, e.y - Y)) end end end end
+	assert(W.has("Fuel truck is here")) assert(W.knik > 0.3 and W.knik < 1.11, W.knik) W.run(150) eq(W.count(), 0)
+end)
+T("tanken met de wagen duurt 20 seconden, ook voor een kwart tank", function(laad)
+	local c = W.ent[W.craft] c.level = 45 laad() W.at(-7245, 3100, 6) W.run(3) W.pushed(1) local a, b for _ = 1, 900 do W.run(0.1) if not a and c.level > 45.05 then a = W.t end if W.has("Tank full") then b = W.t break end end
+	assert(a and b and b - a > 18 and b - a < 22, tostring(b and b - a))
 end)
 T("tankwagen blijft altijd uit de buurt van het toestel", function(laad)
 	W.dicht = nil laad() W.at(-7245, 3100, 6) W.run(3) W.pushed(1) W.run(25) local d = W.dicht assert(d > 13 and d < 22, d) W.run(150) assert(W.dicht >= d - 0.01, W.dicht) eq(W.count(), 0)

@@ -32,51 +32,19 @@ end
 
 function K.cost(units, unit) return if units <= 0 then 0 else math.max(1, math.ceil(units * unit - 0.001)) end
 
--- Een plek voor de tankwagen: uit beeld, met vlakke grond en zonder obstakels in een rechte lijn naar het toestel.
--- Geeft een functie die per aanroep een richting bekijkt: klaar?, en dan de plek of nil. (VISE heeft geen coroutines.)
-local FAR = { 130, 105, 80, 60, 45 }
-function K.spawner(E, x, y, z, stop)
-	local best, n = nil, 0
-	return function()
-		if n >= #FAR * 16 then return true, best end -- alleen een plek in beeld: dan de verste
-		local d, a = FAR[n // 16 + 1], (n % 16) * math.pi / 8
-		n += 1
-		local ux, uy = math.cos(a), math.sin(a)
-		local last, line = z, {}
-		for s = stop, d + 12, 6 do
-			local g = E.ground(x + ux * s, y + uy * s, last)
-			-- eerste stap: het toestel zelf staat een stuk boven de grond
-			if not g or math.abs(g - last) > (if s == stop then 4 else 0.9) or math.abs(g - z) > 6 or E.wet(x + ux * s, y + uy * s, g) then return false end
-			last = g
-			table.insert(line, { x + ux * s, y + uy * s, g + 1 })
-		end
-		-- Midden en beide zijkanten van de wagen, in stukken van 24 m.
-		for _, w in { 0, 2.2, -2.2 } do
-			for k = 1, #line - 1, 4 do
-				local p, q = line[k], line[math.min(k + 4, #line)]
-				if not E.clear(p[1] - uy * w, p[2] + ux * w, p[3], q[1] - uy * w, q[2] + ux * w, q[3]) then return false end
-			end
-		end
-		if E.free and not E.free(x + ux * d, y + uy * d, last) then return false end
-		local q = { x = x + ux * d, y = y + uy * d, z = E.ground(x + ux * d, y + uy * d, last) or last, ux = ux, uy = uy, d = d }
-		if not E.visible(q.x, q.y, q.z + 1.5) then return true, q end
-		best = best or q
-		return false
-	end
-end
-
 -- Het tanken: brandstof gaat erin en wordt gemeten, precies dat wordt betaald. Lukt betalen niet, dan gaat de tank terug.
 function K.filler(E)
 	local S, busy = {}, nil
 	function S.busy() return busy end
-	-- units: hoogstens zoveel erbij (nil = vol)
-	function S.start(h, now, unit, units)
+	-- units: hoogstens zoveel erbij (nil = vol); seconds: zo lang duurt het, hoeveel het ook is (nil: naar hoeveelheid)
+	function S.start(h, now, unit, units, seconds)
 		local cap, level = E.read(h)
 		if not cap then return false, "tank unreadable" end
 		local money = E.bank(0)
 		if not money then return false, "Bank unavailable." end
 		if money < 1 then return false, "Not enough money in your bank account." end
 		busy = { h = h, t = now, step = now, cap = cap, from = level, level = level, unit = unit, budget = money, goal = math.min(cap, level + money / unit, level + (units or cap)) }
+		busy.span = seconds or math.max(0.1, E.seconds * (busy.goal - level) / cap)
 		return true
 	end
 	-- Geeft terug: betaald bedrag (0 = niets), tekst voor de speler.
@@ -110,9 +78,9 @@ function K.filler(E)
 		if not cap then return "tank unreadable" end
 		b.level = level
 		if level >= b.goal - cap * 0.003 then return "done" end
-		if now - b.t > 3 and level - b.from < cap * 0.01 then return "tank does not fill" end
-		if now - b.t > E.seconds + 10 then return "took too long" end
-		local want = math.min(b.goal, b.from + cap * (now - b.t) / E.seconds)
+		if now - b.t > 3 and level - b.from < math.min(cap * 0.01, (b.goal - b.from) * 1.5 / b.span) then return "tank does not fill" end
+		if now - b.t > b.span + 10 then return "took too long" end
+		local want = math.min(b.goal, b.from + (b.goal - b.from) * (now - b.t) / b.span)
 		if want > level then E.fill(b.h, math.min(1, want / cap)) end
 	end
 	function S.text()

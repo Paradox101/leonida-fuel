@@ -1,6 +1,6 @@
 --!nonstrict
 -- Helikopters en vliegtuigen: tankwagen op vliegvelden, direct tanken op helipads, en realistischer verbruik.
-local Crew = require("brandstof_monteur")
+local Crew, Route = require("brandstof_monteur"), require("brandstof_route")
 local Core, Truck, Pomp = require("brandstof_kern"), require("brandstof_wagen"), require("brandstof_pomp")
 -- B: brandstof_basis, O: de instellingen voor de lucht
 return function(B, O)
@@ -47,9 +47,9 @@ local function clear(a, b, c, u, v, w)
 	return N("SHAPETEST::GET_SHAPE_TEST_RESULT", "i32,buf,buf,buf,buf,b->u32", ray, hit, point, side, thing, false) == 2 and buffer.readi32(hit, 0) == 0
 end
 -- Geen auto op de startplek. De straal ziet auto's op die afstand niet altijd.
-local function free(a, b, c)
+local function free(a, b, c, r)
 	local set = N("ITEMSETS::CREATE_ITEMSET", "b->i32", true)
-	N("ENTITY::_GET_ENTITIES_NEAR_POINT", "v3,f32,i32,i32->i32", a, b, c, 12, set, 2)
+	N("ENTITY::_GET_ENTITIES_NEAR_POINT", "v3,f32,i32,i32->i32", a, b, c, r, set, 2)
 	local n = N("ITEMSETS::GET_ITEMSET_SIZE", "i32->i32", set)
 	N("ITEMSETS::DESTROY_ITEMSET", "i32->", set)
 	return n == 0
@@ -60,7 +60,7 @@ local function stand(h, model, kind, x, y, z, ux, uy)
 	if not pcall(N, "MISC::GET_MODEL_DIMENSIONS", "u64,buf,buf->", model, a, b) then return nil end
 	local hx, hy = (buffer.readf32(b, 0) - buffer.readf32(a, 0)) / 2, (buffer.readf32(b, 4) - buffer.readf32(a, 4)) / 2
 	if not (hx > 0.5 and hx < 60 and hy > 0.5 and hy < 60) then return nil end
-	if kind == "heli" then hx = math.min(hx, 1.6) end -- niet onder de rotor uit blijven, maar bij de romp staan
+	if kind == "heli" then hx = math.min(hx, 1.2) end -- niet onder de rotor uit blijven, maar bij de romp staan
 	local sx, sy = Crew.stand(x, y, N("ENTITY::GET_ENTITY_HEADING", "h->f32", h), hx, hy, ux, uy)
 	return { sx, sy, ground(sx, sy, z) or z }
 end
@@ -104,7 +104,7 @@ local function nearest(kind, x, y)
 end
 local px, py = 0, 0
 local function visible(x, y, z) return N("CAMERA::IS_SPHERE_VISIBLE", "v3,f32->b", x, y, z, 4.0) == true end
-local truck = Truck.new({ hose = O.HOSE, N = N, valid = V, log = log, visible = visible, player = function() return px, py end,
+local truck = Truck.new({ hose = O.HOSE, ground = ground, N = N, valid = V, log = log, visible = visible, player = function() return px, py end,
 	models = { truck = vise.mm3_64("guardiantx2"), trailer = vise.mm3_64("trailerjetfuel"), driver = vise.mm3_64("s_m_x_aa_genmechanic_00") } })
 
 -- Het toestel dat de speler bestuurt.
@@ -144,18 +144,14 @@ local function finish(why, now)
 	truck.leave(now)
 	if site then site.done = now end
 end
-local function begin(h, unit, now)
-	local ok, why = fill.start(h, now, unit, site and site.units)
+local function begin(h, unit, now, seconds)
+	local ok, why = fill.start(h, now, unit, site and site.units, seconds)
 	hide()
 	if site then site.began = nil end
 	if not ok then say(why) truck.leave(now) if site then site.done = now end end
 end
 local function searched(h, now, x, y, z)
-	local ready, q
-	for _ = 1, 3 do
-		ready, q = site.search()
-		if ready then break end
-	end
+	local ready, q = site.search()
 	if not ready then return end
 	site.search = nil
 	local fee, money, stop = O.TRUCK_FEE, bank(0), site.stop
@@ -233,7 +229,7 @@ local function tick()
 		return
 	end
 	if news == "stopped" then say("Fuel truck is here.") return end
-	if news == "arrived" then say(if O.MECHANIC then "Refueling." else "Fuel truck is here. Refueling.") begin(h, site.unit, now) return end
+	if news == "arrived" then say(if O.MECHANIC then "Refueling." else "Fuel truck is here. Refueling.") begin(h, site.unit, now, O.TRUCK_SECONDS) return end
 	if news == "failed" and site.kind == "field" then
 		bank(O.TRUCK_FEE) -- voorrijkosten terug
 		say("The fuel truck can't reach you. The ground crew brings a hose.")
@@ -275,7 +271,7 @@ local function tick()
 	if not money or money <= fee then say(if money then "Not enough money in your bank account." else "Bank unavailable.") site.done = now return end
 	ghost = h
 	local stop = half(model) + 8
-	site.search = Core.spawner({ ground = ground, wet = wet, visible = visible, clear = clear, free = free }, x, y, z, stop)
+	site.search = Route.new({ ground = ground, wet = wet, visible = visible, clear = clear, free = free }, x, y, z, stop)
 	site.stop = stop
 end
 local lastError

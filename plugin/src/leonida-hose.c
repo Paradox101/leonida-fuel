@@ -1,8 +1,10 @@
 /* leonida-hose: the fuel hose of Leonida Fuel. A script cannot build the record the game wants for a rope, so this does.
-   Event "leonida_slang", payload a JSON string:
-     "maak <entity a> <entity b> <x y z on a> <x y z on b> <length>"   entities as 32 hex digits
-     "weg"                                                            removes the hose
-   Answer: "leonida_slang_stand" "goed" or "mislukt". No hooks, no files, one hose at a time. */
+   Event "leonida_slang2", payload a JSON string:
+     "maak <piece 0-15> <entity a> <entity b> <x y z on a> <x y z on b> <length>"   entities as 32 hex digits
+     "weg <piece>"                                                                  removes a piece
+     "weg"                                                                          removes everything
+   Answer: "leonida_slang_stand" "goed" or "mislukt". No hooks, no files. */
+#define PIECES 16
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #include <stdio.h>
@@ -13,7 +15,7 @@ typedef struct { uint64_t lo, hi; } handle;
 static const vise_host_api_v1 *host;
 static vise_handle_t sub;
 static uint64_t make, drop, there;
-static __declspec(align(16)) handle rope;
+static handle ropes[PIECES];
 
 /* The records, as far as they are known. Everything else stays zero. */
 #pragma pack(push, 1)
@@ -58,14 +60,13 @@ static int call(uint64_t hash, vise_native_ctx_v1 *c) { c->size = sizeof *c; ret
 static void answer(int ok) {
     host->emit_event(host->ctx, SV("leonida_slang_stand"), ok ? SV("\"goed\"") : SV("\"mislukt\""), VISE_EVENT_EMIT_DEFERRED);
 }
-static void gone(void) {
-    if (!rope.lo && !rope.hi) return;
-    __declspec(align(16)) handle h = rope;
+static void gone(int n) {
+    if (!ropes[n].lo && !ropes[n].hi) return;
+    __declspec(align(16)) handle h = ropes[n];
     vise_native_ctx_v1 c = { 0 };
     c.arg_count = 1; c.args[0] = (uint64_t)&h;
     call(drop, &c);
-    rope.lo = rope.hi = 0;
-    say("[Leonida Fuel] hose: removed");
+    ropes[n].lo = ropes[n].hi = 0;
 }
 static int exists(handle h) {
     vise_native_ctx_v1 c = { 0 };
@@ -81,16 +82,17 @@ static int unhex(const char *s, handle *h) {
 }
 static void VISE_CALL ask(void *u, vise_str_view_t name, vise_str_view_t p) {
     (void)u; (void)name;
-    char s[256], a[33], b[33]; float x[7];
+    char s[256], a[33], b[33]; float x[7]; int n; static int told;
     if (p.len < 3 || p.len >= sizeof s) return;
     memcpy(s, p.data, p.len); s[p.len] = 0;
-    if (!strncmp(s, "\"weg\"", 5)) { gone(); return; }
-    if (sscanf(s, "\"maak %32[0-9a-f] %32[0-9a-f] %f %f %f %f %f %f %f", a, b, x, x + 1, x + 2, x + 3, x + 4, x + 5, x + 6) != 9) return;
-    gone();
+    if (!strncmp(s, "\"weg\"", 5)) { for (n = 0; n < PIECES; n++) gone(n); return; }
+    if (sscanf(s, "\"weg %d", &n) == 1) { if (n >= 0 && n < PIECES) gone(n); return; }
+    if (sscanf(s, "\"maak %d %32[0-9a-f] %32[0-9a-f] %f %f %f %f %f %f %f", &n, a, b, x, x + 1, x + 2, x + 3, x + 4, x + 5, x + 6) != 10 || n < 0 || n >= PIECES) return;
+    gone(n);
     static __declspec(align(16)) ends_t e; static __declspec(align(16)) rope_t r;
     memset(&e, 0, sizeof e); memset(&r, 0, sizeof r);
     if (strlen(a) != 32 || strlen(b) != 32 || !unhex(a, &e.end[0].entity) || !unhex(b, &e.end[1].entity)
-        || !(x[6] >= 1 && x[6] <= 60) || !exists(e.end[0].entity) || !exists(e.end[1].entity)) { say("[Leonida Fuel] hose: refused, wrong input"); answer(0); return; }
+        || !(x[6] >= 0.1f && x[6] <= 60) || !exists(e.end[0].entity) || !exists(e.end[1].entity)) { say("[Leonida Fuel] hose: refused, wrong input"); answer(0); return; }
     e.count = 2; e.stride = sizeof(end_t);
     for (int i = 0; i < 2; i++) { memcpy(e.end[i].at, x + i * 3, 12); e.end[i].has_entity = e.end[i].has_offset = 1; }
     r.has_type = 1; r.type = 0xAE435F73u;
@@ -99,18 +101,18 @@ static void VISE_CALL ask(void *u, vise_str_view_t name, vise_str_view_t p) {
     r.has_colour = 1; r.colour[0] = r.colour[1] = r.colour[2] = 0.04f; r.colour[3] = 1;
     vise_native_ctx_v1 c = { 0 };
     c.arg_count = 1; c.args[0] = (uint64_t)&r;
-    say("[Leonida Fuel] hose: creating");
-    if (call(make, &c)) { rope.lo = c.returns[0]; rope.hi = c.returns[1]; }
-    say(rope.lo || rope.hi ? "[Leonida Fuel] hose: made" : "[Leonida Fuel] hose: the game refused it");
-    answer(rope.lo || rope.hi);
+    if (call(make, &c)) { ropes[n].lo = c.returns[0]; ropes[n].hi = c.returns[1]; }
+    int ok = ropes[n].lo || ropes[n].hi;
+    if (told != ok + 1) { told = ok + 1; say(ok ? "[Leonida Fuel] hose: made" : "[Leonida Fuel] hose: the game refused it"); }
+    answer(ok);
 }
 VISE_PLUGIN_ENTRY(const vise_host_api_v1 *api, vise_plugin_info_v1 *info) {
     if (!info || !vise_host_compatible(api)) return VISE_ERR_ABI_MISMATCH;
-    *info = (vise_plugin_info_v1){ sizeof(*info), VISE_ABI_MAJOR, VISE_ABI_MINOR, SV("leonida-hose"), SV("0.1.0"), SV("Paradox101") };
+    *info = (vise_plugin_info_v1){ sizeof(*info), VISE_ABI_MAJOR, VISE_ABI_MINOR, SV("leonida-hose"), SV("0.2.0"), SV("Paradox101") };
     host = api;
     if (host->resolve_native_name(host->ctx, SV("PHYSICS::_ROPE_CREATE"), &make) != VISE_OK
         || host->resolve_native_name(host->ctx, SV("PHYSICS::_ROPE_DELETE"), &drop) != VISE_OK
         || host->resolve_native_name(host->ctx, SV("ENTITY::DOES_ENTITY_EXIST"), &there) != VISE_OK) return VISE_ERR_UNAVAILABLE;
-    return host->subscribe_event(host->ctx, SV("leonida_slang"), ask, NULL, &sub);
+    return host->subscribe_event(host->ctx, SV("leonida_slang2"), ask, NULL, &sub);
 }
 VISE_PLUGIN_SHUTDOWN(const vise_host_api_v1 *api) { if (vise_handle_valid(sub)) api->unsubscribe_event(api->ctx, sub); sub.id = 0; }

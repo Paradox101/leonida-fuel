@@ -35,11 +35,13 @@ int main(int n, char **v) {
 #define A "11111111111111110000000000000000"
 #define B "22222222222222220102030405060708"
     stuur("\"weg\""); OK(dropped == 0);
-    stuur("\"maak " A " " B " -0.5 2 1 0 0.25 0 21.5\""); OK(made == 1 && !strcmp(last, "\"goed\""));
-    stuur("\"maak " A " " B " -0.5 2 1 0 0.25 0 21.5\""); OK(made == 2 && dropped == 1);
-    stuur("\"weg\""); stuur("\"weg\""); OK(dropped == 2);
-    stuur("\"maak eeeeeeeeeeeeeeee0000000000000000 " B " 0 0 0 0 0 0 10\""); OK(made == 2 && !strcmp(last, "\"mislukt\""));
-    stuur("\"maak " A " " B " 0 0 0 0 0 0 900\""); stuur("\"maak 12 34\""); stuur("null"); stuur("\"maak " A " " B "\""); OK(made == 2);
+    stuur("\"maak 3 " A " " B " -0.5 2 1 0 0.25 0 21.5\""); OK(made == 1 && !strcmp(last, "\"goed\""));
+    stuur("\"maak 3 " A " " B " -0.5 2 1 0 0.25 0 21.5\""); OK(made == 2 && dropped == 1);
+    stuur("\"maak 0 " A " " B " -0.5 2 1 0 0.25 0 21.5\""); OK(made == 3 && dropped == 1);
+    stuur("\"weg 3\""); stuur("\"weg 3\""); stuur("\"weg 99\""); OK(dropped == 2);
+    stuur("\"weg\""); stuur("\"weg\""); OK(dropped == 3);
+    stuur("\"maak 1 eeeeeeeeeeeeeeee0000000000000000 " B " 0 0 0 0 0 0 10\""); OK(made == 3 && !strcmp(last, "\"mislukt\""));
+    stuur("\"maak 1 " A " " B " 0 0 0 0 0 0 900\""); stuur("\"maak 16 " A " " B " -0.5 2 1 0 0.25 0 21.5\""); stuur("\"maak 12 34\""); stuur("null"); stuur("\"maak 1 " A " " B "\""); OK(made == 3);
     vise_plugin_shutdown_fn end = (vise_plugin_shutdown_fn)GetProcAddress(m, "vise_plugin_shutdown"); OK(end != NULL); if (end) end(&h);
     puts(bad ? "FOUTEN" : "plugin goed"); return bad;
 }

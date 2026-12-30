@@ -15,7 +15,7 @@ local GRIP = { -1.9, -4.6 } -- naast de kar, vanaf het midden van de wagen: rech
 function M.stand(x, y, heading, hx, hy, ux, uy)
 	local c, s = math.cos(heading), math.sin(heading)
 	local side, front = math.abs(ux * c + uy * s), math.abs(-ux * s + uy * c)
-	local d = math.min(if side > 0.01 then hx / side else 999, if front > 0.01 then hy / front else 999) + 0.7
+	local d = math.min(if side > 0.01 then hx / side else 999, if front > 0.01 then hy / front else 999) + 0.35
 	return x + ux * d, y + uy * d, d
 end
 
@@ -49,15 +49,75 @@ function M.new(E)
 	end
 	-- De slang is een touw van het spel; dat kan alleen de plugin leonida-hose maken. Zonder plugin gebeurt er niets.
 	local function hex(h) return (string.gsub(h, ".", function(c) return string.format("%02x", string.byte(c)) end)) end
-	local function unhose() if t and t.hose then t.hose = false vise.events.emit("leonida_slang", "weg") end end
+	local function send(s) vise.events.emit("leonida_slang2", s) end
+	local function unhose() if t and t.hose then t.hose = nil send("weg") end end
+	-- Een stuk slang tussen twee plekken op de kar (die staat stil, dus dat zijn vaste plekken op de grond), of tot het pistool.
+	local function piece(n, a, b, long)
+		local h = t.hose
+		if b then send(string.format("maak %d %s %s %.3f %.3f %.3f %.3f %.3f %.3f %.2f", n, h.id, h.id, a[4], a[5], a[6], b[4], b[5], b[6], long))
+		else send(string.format("maak %d %s %s %.3f %.3f %.3f 0 0 0 %.2f", n, h.id, hex(t.nozzle), a[4], a[5], a[6], long)) end
+	end
+	local function spot(x, y, z)
+		local g = (E.ground and E.ground(x, y, z) or z - 1) + 0.05
+		local a, b, c = N("ENTITY::GET_OFFSET_FROM_ENTITY_GIVEN_WORLD_COORDS", "h,v3->v3", t.hose.on, x, y, g)
+		return { x, y, g, a, b, c }
+	end
+	local function flat(p, x, y) return math.sqrt((x - p[1]) ^ 2 + (y - p[2]) ^ 2) end
+	local function hand(long)
+		local p = t.hose[#t.hose]
+		piece(0, p, nil, long or 1.6)
+	end
+	-- Begin: van de kar schuin naar de grond bij zijn voeten.
 	local function hose()
 		local kar = alive(t.trailer)
-		local from, p = if kar then t.trailer else t.truck, if kar then HOSE.trailer else HOSE.truck
-		local x, y, z = N("ENTITY::GET_OFFSET_FROM_ENTITY_IN_WORLD_COORDS", "h,v3->v3", from, p[1], p[2], p[3])
-		local far = math.sqrt((x - t.stand[1]) ^ 2 + (y - t.stand[2]) ^ 2 + (z - t.stand[3] - 1) ^ 2)
-		if far > 40 then return end
-		t.hose = true
-		vise.events.emit("leonida_slang", string.format("maak %s %s %.3f %.3f %.3f 0 0 0 %.2f", hex(from), hex(t.nozzle), p[1], p[2], p[3], far * 1.12 + 1.5))
+		local on, p = if kar then t.trailer else t.truck, if kar then HOSE.trailer else HOSE.truck
+		t.hose = { on = on, id = hex(on) }
+		local x, y, z = N("ENTITY::GET_OFFSET_FROM_ENTITY_IN_WORLD_COORDS", "h,v3->v3", on, p[1], p[2], p[3])
+		local a, b, c = at(t.ped)
+		local start, foot = { x, y, z, p[1], p[2], p[3] }, spot(a, b, c)
+		table.insert(t.hose, start) table.insert(t.hose, foot)
+		piece(1, start, foot, math.sqrt(flat(start, a, b) ^ 2 + (z - foot[3]) ^ 2) * 1.03)
+		hand()
+	end
+	-- Elk beeld als hij loopt: de slang ligt plat achter hem en gaat pas vlak bij hem omhoog. Terug rolt hij hem op.
+	local function lay(home)
+		local h = t.hose
+		if not h then return end
+		local x, y, z = at(t.ped)
+		local n = #h
+		local p = h[n]
+		local d = flat(p, x, y)
+		if home then
+			if n > 2 and (d < 0.3 or flat(h[n - 1], x, y) < 0.9) then
+				h[n] = nil
+				send("weg " .. (n - 1))
+				hand()
+			elseif n > 2 and flat(h[n - 1], x, y) < flat(h[n - 1], p[1], p[2]) - 0.4 then
+				local q = h[n - 1]
+				local e = flat(q, x, y)
+				h[n] = spot(x + (q[1] - x) / e * 0.4, y + (q[2] - y) / e * 0.4, z)
+				piece(n - 1, q, h[n], math.max(0.1, flat(q, h[n][1], h[n][2])))
+				hand()
+			end
+			return
+		end
+		if d < 1.1 then return end
+		local new = spot(p[1] + (x - p[1]) / d * (d - 0.4), p[2] + (y - p[2]) / d * (d - 0.4), z)
+		-- Rechtdoor: het laatste stuk langer maken. In een bocht of na 4 meter: een nieuw stuk.
+		local q = h[n - 1]
+		local e, f = flat(q, p[1], p[2]), flat(q, new[1], new[2])
+		if n > 2 and f < 4 and e > 0.05 and ((p[1] - q[1]) * (new[1] - q[1]) + (p[2] - q[2]) * (new[2] - q[2])) / (e * f) > 0.985 then h[n] = new
+		elseif n < 15 then n += 1 h[n] = new else return end
+		piece(n - 1, h[n - 1], new, flat(h[n - 1], new[1], new[2]))
+		hand()
+	end
+	-- Hij staat stil: het laatste stuk zonder speling.
+	local function snug()
+		local h = t.hose
+		if not h or not alive(t.nozzle) then return end
+		local p = h[#h]
+		local x, y, z = at(t.nozzle)
+		hand(math.min(2.5, math.sqrt(flat(p, x, y) ^ 2 + (z - p[3]) ^ 2) + 0.12))
 	end
 	local function sweep(now)
 		for i = #late, 1, -1 do
@@ -69,6 +129,12 @@ function M.new(E)
 	local function walk(x, y, z)
 		N("TASK::TASK_GO_TO_COORD_ANY_MEANS", "h,v3,f32,h,b,u32,f32->", t.ped, x, y, z, 1, NONE, false, 0, 0)
 		t.to = { x, y, z }
+	end
+	-- Staat hij al even stil? Dan komt hij niet dichterbij.
+	local function halted(now)
+		local x, y = at(t.ped)
+		if not t.sx or math.sqrt((x - t.sx) ^ 2 + (y - t.sy) ^ 2) > 0.15 then t.sx, t.sy, t.still = x, y, now end
+		return now - t.still > 1.2
 	end
 	local function there(r) local x, y = at(t.ped) return math.sqrt((x - t.to[1]) ^ 2 + (y - t.to[2]) ^ 2) < r end
 	local function to(p, now) t.phase, t.at = p, now end
@@ -95,6 +161,7 @@ function M.new(E)
 		t.asked = nil
 	end
 	function S.busy() return t ~= nil end
+	function S.walking() return t ~= nil and (t.phase == "walk" or t.phase == "return") end
 	-- stand: x, y, z waar hij tankt; hd: waar hij dan heen kijkt
 	function S.start(ped, truck, trailer, stand, hd, now)
 		t = { ped = ped, truck = truck, trailer = trailer, stand = stand, hd = hd, posed = false }
@@ -162,7 +229,8 @@ function M.new(E)
 				walk(t.stand[1], t.stand[2], t.stand[3]) to("walk", now)
 			end
 		elseif t.phase == "walk" then
-			if there(1.2) or since > 22 then
+			lay(false)
+			if there(0.45) or (since > 2.5 and halted(now)) or since > 22 then
 				local x, y = at(t.ped)
 				E.log(string.format("mechanic: at the aircraft after %.0f s, %.1f m off", since, math.sqrt((x - t.to[1]) ^ 2 + (y - t.to[2]) ^ 2)))
 				N("TASK::TASK_ACHIEVE_HEADING", "h,f32,i32->", t.ped, t.hd, 1200)
@@ -171,9 +239,11 @@ function M.new(E)
 			end
 		elseif t.phase == "fill" then
 			if since > 1.3 then pose(true) end
+			if since > 1.8 and not t.snug then t.snug = true snug() end
 			if sound then pcall(ears) end
 			if now >= (t.again or 0) then t.hum, t.again = play("pomp"), now + LONG - 0.35 end
 		elseif t.phase == "return" then
+			lay(true)
 			if there(1.4) or since > 22 then play("pak") tidy(now) to("enter", now) end
 		elseif t.phase == "enter" then
 			if t.asked then tidy(now) end

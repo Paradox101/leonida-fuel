@@ -3,7 +3,10 @@
 ## 0.1.0 (not released yet)
 
 - New: the driver of the fuel truck gets out, takes the nozzle, refuels your aircraft with pump sound and drives off again
-- New: a real hose from the trailer to the nozzle, with the optional plugin leonida-hose.asi
+- New: a real hose that lies on the ground from the trailer to the nozzle, with the optional plugin leonida-hose.asi
+- The fuel truck finds its way around buildings, fences and parked vehicles, takes the bends slower, and backs up and tries again when it gets stuck
+- The trailer swings behind the truck like a real one
+- The fuel truck takes about 20 seconds to refuel, whatever the amount (`TRUCK_SECONDS`)
 - The stop button ignores the first second, so one press no longer starts and stops
 
 ## 0.0.2 (2026-12-30)

@@ -6,6 +6,7 @@ src='local W={}\nlocal vise={}\nlocal MODS={}\nlocal cache={}\nlocal function re
 for p in glob.glob(X+'/lib/brandstof_*.luau'):
     k=os.path.basename(p)[:-5]
     if k!='brandstof_melding': src+=f'MODS["{k}"]=function()\n{rd(p)}\nend\n'
+src=src.replace('local WORK = 14','local WORK = 90') # hier 10 beelden per seconde, in het spel 60
 src+='MODS["brandstof_melding"]=function() return {new=function() return {show=function(s) W.said=s table.insert(W.all,s) end} end} end\n'
 J=D+"/../../yacht-life/scripts"
 if os.path.exists(J):

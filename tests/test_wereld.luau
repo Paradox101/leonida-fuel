@@ -31,6 +31,7 @@ F["TASK::TASK_ENTER_VEHICLE"] = function(p, c) if W.mon ~= "in" then W.ent[p].wa
 F["PED::SET_PED_INTO_VEHICLE"] = function(p, c) W.ent[p].wagen = c end
 F["ENTITY::GET_ENTITY_HEADING"] = function(h) return W.ent[h].hd or 0 end
 F["ENTITY::GET_OFFSET_FROM_ENTITY_IN_WORLD_COORDS"] = function(h, a, b, c) local e = W.ent[h] return e.x + a * math.cos(e.hd) - b * math.sin(e.hd), e.y + a * math.sin(e.hd) + b * math.cos(e.hd), e.z + c end
+F["ENTITY::GET_OFFSET_FROM_ENTITY_GIVEN_WORLD_COORDS"] = function(h, x, y, z) local e = W.ent[h] x -= e.x y -= e.y return x * math.cos(e.hd) + y * math.sin(e.hd), -x * math.sin(e.hd) + y * math.cos(e.hd), z - e.z end
 F["VISE::_CREATE_OBJECT"] = function(m, x, y, z) if W.mon == "geen" then return 0 end W.next += 1 W.wacht = { h = H(W.next), t = W.t + (W.mon == "laat" and 20 or 0.4), e = { x = x, y = y, z = z, model = m } } return 1 end
 F["OBJECT::GET_CLOSEST_OBJECT_OF_TYPE"] = function(x, y, z, r, m) for h, e in W.ent do if e.model == m and hyp(e, { x = x, y = y }) <= r then return h end end return NONE end
 F["OBJECT::DELETE_OBJECT"] = function(b) assert(not W.slang, "slang nog vast aan het pistool") W.ent[buffer.tostring(b)] = nil end
@@ -82,7 +83,7 @@ F["VISE::_CREATE_PED_TRACKED"] = make
 F["VISE::_CREATE_RESULT"] = function(id) if W.traag then return 1 end return 2, W.req[id] end
 F["SHAPETEST::START_EXPENSIVE_SYNCHRONOUS_SHAPE_TEST_LOS_PROBE"] = function(a, b, c, u, v, w) W.ray = W.muur and W.muur(a, b, u, v) return 1 end
 F["SHAPETEST::GET_SHAPE_TEST_RESULT"] = function(_, h) buffer.writei32(h, 0, if W.ray then 1 else 0) return 2 end
-F["ENTITY::ATTACH_ENTITY_TO_ENTITY"] = function(k, h) W.ent[h].hook = k end
+F["ENTITY::ATTACH_ENTITY_TO_ENTITY"] = function(k, h, _, x, y, z, a, b, c) W.ent[h].hook = k W.ent[k].aan = { h, x, y } if W.ent[k].model == "trailerjetfuel" then assert(math.abs(c) <= 1.11 and y < -3.8) W.knik = math.max(W.knik or 0, math.abs(c)) end end
 F["TASK::TASK_VEHICLE_DRIVE_STRAIGHT_TO_POINT"] = function(d, c, x, y) W.ent[c].tx, W.ent[c].ty, W.ent[c].go = x, y, 7 end
 F["TASK::TASK_VEHICLE_DRIVE_WANDER"] = function(d, c) W.ent[c].tx, W.ent[c].ty, W.ent[c].go = -2000, 0, 9 end
 F["TASK::TASK_VEHICLE_TEMP_ACTION"] = function() end -- houdt hem in het spel ook niet tegen
@@ -127,7 +128,10 @@ vise.ui = { on_hud = function(f) W.hud = f end, viewport_size = function() retur
 	measure_text_px = function() return 40, 5 end, draw_text_px = function(_, _, s) if #s > 3 then W.woord = s end return true end }
 F["CLOCK::ADD_TO_CLOCK_TIME"] = function(u, m) W.klok += u * 60 + m end
 vise.gameui = { generation = function() return 1 end, text_set = function(l, s) W.tekst[l] = s return true end, text_clear = function() end, text_key = function() return 1 end, text_key_release = function() end }
-vise.events = { on = function(n, f) W.ev[n] = W.ev[n] or {} table.insert(W.ev[n], f) return 1 end, emit = function(n, d) if n == "leonida_slang" then if d == "weg" then assert(W.slang) W.slang = nil else assert(string.find(d, "^maak %x+ %x+ [-%d%.]+ [-%d%.]+ [-%d%.]+ 0 0 0 [%d%.]+$"), d) W.slang = d end end for _, f in W.ev[n] or {} do f(d) end
+vise.events = { on = function(n, f) W.ev[n] = W.ev[n] or {} table.insert(W.ev[n], f) return 1 end, emit = function(n, d) if n == "leonida_slang2" then
+	W.slang = W.slang or {}
+	if d == "weg" then W.slang = nil elseif string.find(d, "^weg %d+$") then local k = tonumber(string.match(d, "%d+")) assert(W.slang[k], d) W.slang[k] = nil
+	else local k, e = string.match(d, "^maak (%d+) %x+ %x+ [-%d%.]+ [-%d%.]+ [-%d%.]+ [-%d%.]+ [-%d%.]+ [-%d%.]+ ([%d%.]+)$") assert(k and tonumber(k) < 16 and tonumber(e) >= 0.1, d) W.slang[tonumber(k)] = tonumber(e) end end for _, f in W.ev[n] or {} do f(d) end
 	if n == "jacht_tank_vraag" and W.ent[W.craft].model == "dibnah" then for _, f in W.ev.jacht_tank_schip or {} do f({ id = "dibnah", schip = (string.gsub(W.craft, ".", function(c) return string.format("%02x", string.byte(c)) end)), boten = { "dibnah" } }) end end
 	if n == "jacht_tank_stand" then W.stand = d end end }
 vise.log = function(s) table.insert(W.logs, s) if string.find(s, "error:") then error(s, 0) end end
@@ -147,10 +151,15 @@ function W.run(sec)
 			if e.go and not e.vast and W.drive then
 				local dx, dy = e.tx - e.x, e.ty - e.y
 				local d = math.sqrt(dx * dx + dy * dy)
+				if d > 0.5 and e.model == "guardiantx2" then e.hd = math.atan2(-dx, dy) end
 				if d > 0.5 then e.x += dx / d * e.go * 0.1 e.y += dy / d * e.go * 0.1 end
 			end
 		end
-		for _, e in W.ent do local k = e.model == "guardiantx2" and e.hook and W.ent[e.hook] if k then k.x, k.y = e.x + 7.2 * math.sin(e.hd), e.y - 7.2 * math.cos(e.hd) end end
+		-- Wat vastzit gaat mee, op de plek en onder de hoek waar het vastzit.
+		for _, k in W.ent do local e = k.aan and W.ent[k.aan[1]] if e then
+			local r, f = k.aan[2], k.aan[3]
+			k.x, k.y = e.x + r * math.cos(e.hd) - f * math.sin(e.hd), e.y + r * math.sin(e.hd) + f * math.cos(e.hd)
+		end end
 		for _, e in W.ent do local c = e.wagen and W.ent[e.wagen] if c then e.x, e.y, e.go = c.x, c.y, nil end end
 		if W.tick then W.tick() end if W.jacht then W.jacht() end toon()
 		W.zwart = 0 if W.hud then W.hud() end W.donkerst = math.max(W.donkerst, W.zwart)
