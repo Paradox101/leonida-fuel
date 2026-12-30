@@ -12,19 +12,39 @@ function W.reset()
 	W.tick, W.jacht, W.hud, W.jstored = nil, nil, nil, {}
 	W.knop, W.tekst, W.nr, W.links, W.keus, W.zwart, W.donkerst, W.klok = {}, {}, 4, false, nil, 0, 0, 0
 	W.bezet, W.traag, W.ver = nil, false, 0
+	W.mon, W.houding, W.geluid, W.wacht, W.ver_af = nil, false, {}, nil, nil
 	W.lamps, W.wanted, W.attach, W.drive, W.inside, W.payfail = false, 0, true, true, true, false
 end
 local function wf(b, v, o) buffer.writef32(b, o or 0, v) end
 local F = {}
+local NONE = string.rep("\0", 16)
 F["PLAYER::PLAYER_PED_ID"] = function() return W.me end
 F["MISC::GET_GAME_TIMER"] = function() return W.t * 1000 end
 F["ENTITY::GET_ENTITY_COORDS"] = function(h) local e = W.ent[h] return e.x, e.y, e.z end
-F["PED::IS_PED_IN_ANY_VEHICLE"] = function() return W.inside end
+F["PED::IS_PED_IN_ANY_VEHICLE"] = function(p) if p == W.me then return W.inside end return W.ent[p].wagen ~= nil end
+-- De monteur
+local function hyp(a, b) return math.sqrt((a.x - b.x) ^ 2 + (a.y - b.y) ^ 2) end
+F["TASK::TASK_LEAVE_VEHICLE"] = function(p) if W.mon ~= "zit" then W.ent[p].wagen = nil W.ent[p].uitgestapt = true end end
+F["TASK::TASK_GO_TO_COORD_ANY_MEANS"] = function(p, x, y) if W.mon ~= "loop" then W.ent[p].tx, W.ent[p].ty, W.ent[p].go = x, y, 1.5 end end
+F["TASK::TASK_ENTER_VEHICLE"] = function(p, c) if W.mon ~= "in" then W.ent[p].wagen = c end end
+F["PED::SET_PED_INTO_VEHICLE"] = function(p, c) W.ent[p].wagen = c end
+F["ENTITY::GET_ENTITY_HEADING"] = function(h) return W.ent[h].hd or 0 end
+F["ENTITY::GET_OFFSET_FROM_ENTITY_IN_WORLD_COORDS"] = function(h, a, b, c) local e = W.ent[h] return e.x + a * math.cos(e.hd) - b * math.sin(e.hd), e.y + a * math.sin(e.hd) + b * math.cos(e.hd), e.z + c end
+F["VISE::_CREATE_OBJECT"] = function(m, x, y, z) if W.mon == "geen" then return 0 end W.next += 1 W.wacht = { h = H(W.next), t = W.t + (W.mon == "laat" and 20 or 0.4), e = { x = x, y = y, z = z, model = m } } return 1 end
+F["OBJECT::GET_CLOSEST_OBJECT_OF_TYPE"] = function(x, y, z, r, m) for h, e in W.ent do if e.model == m and hyp(e, { x = x, y = y }) <= r then return h end end return NONE end
+F["OBJECT::DELETE_OBJECT"] = F["VEHICLE::DELETE_VEHICLE"] or function(b) W.ent[buffer.tostring(b)] = nil end
+F["ENTITY::GET_ENTITY_BONE_INDEX_BY_NAME"] = function() return 5 end
+F["STREAMING::DOES_ANIM_DICT_EXIST"] = function() return true end
+F["STREAMING::HAS_ANIM_DICT_LOADED"] = function() return true end
+F["TASK::PLAY_ENTITY_SCRIPTED_ANIM"] = function(p) W.houding = true W.ver_af = hyp(W.ent[p], W.ent[W.craft]) end
+F["TASK::STOP_ANIM_TASK"] = function() W.houding = false end
+F["CAMERA::GET_FINAL_RENDERED_CAM_COORD"] = function() return 0, 0, 0 end
+F["CAMERA::GET_FINAL_RENDERED_CAM_ROT"] = function() return 0, 0, 0 end
 F["PED::GET_VEHICLE_PED_IS_USING"] = function() return W.craft end
 F["ENTITY::GET_ENTITY_MODEL"] = function(h) return W.ent[h].model end
 F["VEHICLE::IS_THIS_MODEL_A_HELI"] = function(m) return m == "heli" end
 F["VEHICLE::IS_THIS_MODEL_A_PLANE"] = function(m) return m == "plane" end
-F["VEHICLE::GET_PED_IN_VEHICLE_SEAT"] = function() return W.me end
+F["VEHICLE::GET_PED_IN_VEHICLE_SEAT"] = function(c) if W.ent[c].model == "guardiantx2" then for h, e in W.ent do if e.wagen == c then return h end end return NONE end return W.me end
 F["VEHICLE::GET_IS_VEHICLE_ENGINE_RUNNING"] = function(h) return W.ent[h].uit ~= true end
 F["ENTITY::GET_ENTITY_SPEED"] = function(h) return W.ent[h].v or 0 end
 F["ENTITY::IS_ENTITY_IN_AIR"] = function(h) return W.ent[h].air == true end
@@ -91,7 +111,7 @@ F["HUD::_UI_PROMPT_REGISTER_BEGIN"] = function() W.nr += 1 W.knop[W.nr] = {} ret
 local STIL = { ["HUD::_UI_PROMPT_SET_TYPE"]=1, ["HUD::_UI_PROMPT_SET_STANDARD_MODE"]=1,
 	["MAP::_BLIP_SET_TEXT_BY_HASH"]=1, ["STREAMING::REQUEST_MODEL"]=1, ["STREAMING::SET_MODEL_AS_NO_LONGER_NEEDED"]=1, ["VISE::_CREATE_RELEASE"]=1,
 	["ENTITY::SET_ENTITY_AS_MISSION_ENTITY"]=1, ["VEHICLE::SET_VEHICLE_ON_GROUND_PROPERLY"]=1, ["VEHICLE::SET_TRAILER_LEGS_RAISED"]=1, ["ENTITY::RESET_ENTITY_ALPHA"]=1,
-	["ENTITY::SET_ENTITY_VISIBLE"]=1, ["PED::SET_BLOCKING_OF_NON_TEMPORARY_EVENTS"]=1, ["PED::SET_PED_INTO_VEHICLE"]=1, ["VEHICLE::SET_VEHICLE_ENGINE_ON"]=1 }
+	["ENTITY::SET_ENTITY_VISIBLE"]=1, ["PED::SET_BLOCKING_OF_NON_TEMPORARY_EVENTS"]=1, ["ENTITY::SET_ENTITY_INVINCIBLE"]=1, ["TASK::CLEAR_PED_TASKS"]=1, ["TASK::TASK_ACHIEVE_HEADING"]=1, ["ENTITY::SET_ENTITY_COLLISION"]=1, ["STREAMING::REQUEST_ANIM_DICT"]=1, ["STREAMING::REMOVE_ANIM_DICT"]=1, ["VEHICLE::SET_VEHICLE_ENGINE_ON"]=1 }
 vise.native = { available = function() return true end, handle_valid = function(h) return type(h) == "string" and #h == 8 end,
 	call = function(n, sig, ...)
 		local want = 0
@@ -110,6 +130,8 @@ vise.events = { on = function(n, f) W.ev[n] = W.ev[n] or {} table.insert(W.ev[n]
 	if n == "jacht_tank_vraag" and W.ent[W.craft].model == "dibnah" then for _, f in W.ev.jacht_tank_schip or {} do f({ id = "dibnah", schip = (string.gsub(W.craft, ".", function(c) return string.format("%02x", string.byte(c)) end)), boten = { "dibnah" } }) end end
 	if n == "jacht_tank_stand" then W.stand = d end end }
 vise.log = function(s) table.insert(W.logs, s) if string.find(s, "error:") then error(s, 0) end end
+vise.joaat = function(s) return #s end
+vise.audio = { listener = function() end, play_at = function(f) W.geluid[f] = (W.geluid[f] or 0) + 1 return 3 end, stop = function() W.geluid.stop = (W.geluid.stop or 0) + 1 end }
 vise.mm3_64 = function(s) return s end
 vise.storage = { get = function(k) return W.stored[k] end, set = function(k, v) W.stored[k] = v end }
 vise.on_tick = function(f) W.tick = f end
@@ -117,6 +139,7 @@ vise.on_unload = function(f) W.unload = function() f() toon() end end
 function W.run(sec)
 	for _ = 1, math.ceil(sec * 10) do
 		W.t += 0.1
+		if W.wacht and W.t >= W.wacht.t then W.ent[W.wacht.h] = W.wacht.e W.wacht = nil end
 		for _, e in W.ent do
 			if e.duw and not e.vast and W.drive then e.x -= math.sin(e.hd) * e.duw * 0.1 e.y += math.cos(e.hd) * e.duw * 0.1 end
 			if e.model == "guardiantx2" then local c = W.ent[W.craft] W.dicht = math.min(W.dicht or 999, math.sqrt((e.x - c.x) ^ 2 + (e.y - c.y) ^ 2)) end
@@ -126,11 +149,13 @@ function W.run(sec)
 				if d > 0.5 then e.x += dx / d * e.go * 0.1 e.y += dy / d * e.go * 0.1 end
 			end
 		end
+		for _, e in W.ent do local c = e.wagen and W.ent[e.wagen] if c then e.x, e.y, e.go = c.x, c.y, nil end end
 		if W.tick then W.tick() end if W.jacht then W.jacht() end toon()
 		W.zwart = 0 if W.hud then W.hud() end W.donkerst = math.max(W.donkerst, W.zwart)
 	end
 end
 function W.at(x, y, z) for _, h in { W.me, W.craft } do W.ent[h].x, W.ent[h].y, W.ent[h].z = x, y, z end end
+function W.pistool() for h, e in W.ent do if e.model == "prop_am_gaspump_handle_01a" then return h, e end end end
 function W.count() local n = 0 for h, e in W.ent do if e.model == "guardiantx2" or e.model == "trailerjetfuel" or e.model == "s_m_x_aa_genmechanic_00" then n += 1 end end return n end
 function W.pushed(sec) W.press = true W.run(sec or 0.2) end
 function W.has(s) for _, v in W.all do if string.find(v, s, 1, true) then return true end end return false end

@@ -1,5 +1,6 @@
 --!nonstrict
 -- Helikopters en vliegtuigen: tankwagen op vliegvelden, direct tanken op helipads, en realistischer verbruik.
+local Crew = require("brandstof_monteur")
 local Core, Truck, Pomp = require("brandstof_kern"), require("brandstof_wagen"), require("brandstof_pomp")
 -- B: brandstof_basis, O: de instellingen voor de lucht
 return function(B, O)
@@ -52,6 +53,16 @@ local function free(a, b, c)
 	local n = N("ITEMSETS::GET_ITEMSET_SIZE", "i32->i32", set)
 	N("ITEMSETS::DESTROY_ITEMSET", "i32->", set)
 	return n == 0
+end
+-- Waar de monteur bij het toestel staat: aan de kant van de wagen, net buiten de romp.
+local function stand(h, model, kind, x, y, z, ux, uy)
+	local a, b = buffer.create(32), buffer.create(32)
+	if not pcall(N, "MISC::GET_MODEL_DIMENSIONS", "u64,buf,buf->", model, a, b) then return nil end
+	local hx, hy = (buffer.readf32(b, 0) - buffer.readf32(a, 0)) / 2, (buffer.readf32(b, 4) - buffer.readf32(a, 4)) / 2
+	if not (hx > 0.5 and hx < 60 and hy > 0.5 and hy < 60) then return nil end
+	if kind == "heli" then hx = math.min(hx, 1.6) end -- niet onder de rotor uit blijven, maar bij de romp staan
+	local sx, sy = Crew.stand(x, y, N("ENTITY::GET_ENTITY_HEADING", "h->f32", h), hx, hy, ux, uy)
+	return { sx, sy, ground(sx, sy, z) or z }
 end
 local function half(model)
 	local a, b = buffer.create(32), buffer.create(32)
@@ -136,6 +147,7 @@ end
 local function begin(h, unit, now)
 	local ok, why = fill.start(h, now, unit, site and site.units)
 	hide()
+	if site then site.began = nil end
 	if not ok then say(why) truck.leave(now) if site then site.done = now end end
 end
 local function searched(h, now, x, y, z)
@@ -150,7 +162,7 @@ local function searched(h, now, x, y, z)
 	if q and money and money > fee then
 		if bank(-fee) ~= money - fee then say("Payment failed.") site.done = now return end
 		say("Fuel truck is on its way.")
-		truck.call({ x = x, y = y, z = z, stop = stop }, q, now)
+		truck.call({ x = x, y = y, z = z, stop = stop, stand = if O.MECHANIC then stand(h, site.model, site.craft, x, y, z, q.ux, q.uy) else nil, face = math.atan2(q.ux, -q.uy) }, q, now)
 	else
 		log("no route for the truck")
 		say("No room for the fuel truck. The ground crew brings a hose.")
@@ -207,6 +219,7 @@ local function tick()
 		still = still or now
 		if now - still < 1.5 then return end
 		site = place(kind, x, y, z)
+		site.model, site.craft = model, kind
 		site.h, site.x, site.y, site.z, site.t = h, x, y, z, now
 		log(string.format("landed at %.0f, %.0f, %.0f: %s %s", x, y, z, site.kind, site.name or ""))
 	end
@@ -214,10 +227,13 @@ local function tick()
 		local why = fill.step(now)
 		if why then finish(why, now) return end
 		if now >= (site.tell or 0) then site.tell, site.text = now + 2, fill.text() end
-		if prompt(site.text) then finish("stopped", now) end
+		-- De eerste seconde niet: dan is het vaak nog dezelfde druk op de knop.
+		site.began = site.began or now
+		if prompt(site.text) and now - site.began > 1 then finish("stopped", now) end
 		return
 	end
-	if news == "arrived" then say("Fuel truck is here. Refueling.") begin(h, site.unit, now) return end
+	if news == "stopped" then say("Fuel truck is here.") return end
+	if news == "arrived" then say(if O.MECHANIC then "Refueling." else "Fuel truck is here. Refueling.") begin(h, site.unit, now) return end
 	if news == "failed" and site.kind == "field" then
 		bank(O.TRUCK_FEE) -- voorrijkosten terug
 		say("The fuel truck can't reach you. The ground crew brings a hose.")

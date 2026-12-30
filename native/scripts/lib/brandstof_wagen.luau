@@ -1,6 +1,7 @@
 --!nonstrict
 -- De tankwagen: werktruck met kerosinekar en chauffeur, rijdt naar het toestel, wacht en rijdt weer weg.
 local W = {}
+local Crew = require("brandstof_monteur")
 local AWAY_FLAGS = 0x36
 local BACK = 5 -- m/s achteruit bij het wegrijden
 local TURN = 24 -- zoveel meter verder van het toestel draait hij om
@@ -10,6 +11,7 @@ function W.new(E)
 	local N = E.N
 	local S, t = {}, nil
 	local late = {} -- aangevraagd en niet meer nodig: komt soms toch nog, en stond dan leeg in de weg (2026-12-30)
+	local crew = Crew.new(E)
 	local MODELS = { "truck", "trailer", "driver" }
 	local function alive(h) return h ~= nil and E.valid(h) and N("ENTITY::DOES_ENTITY_EXIST", "h->b", h) == true end
 	local function own(h) N("ENTITY::SET_ENTITY_AS_MISSION_ENTITY", "h,b,b->", h, true, true) end
@@ -36,12 +38,13 @@ function W.new(E)
 	end
 	function S.clear()
 		if not t then return end
+		crew.clear(N("MISC::GET_GAME_TIMER", "->i32") / 1000)
 		if t.request then table.insert(late, { id = t.request, ped = t.phase == "driver", tries = 0 }) sweep() end
 		unload()
 		delete(t.driver, true) delete(t.trailer) delete(t.truck)
 		t = nil
 	end
-	function S.state() return t and t.phase end
+	function S.state() return t and (if t.phase == "pack" then "leave" else t.phase) end -- pack: de monteur gaat terug naar de wagen
 	local function phase(p, now) t.phase, t.at = p, now end
 	local function fail(why) E.log("fuel truck: " .. why) S.clear() return "failed" end
 
@@ -59,8 +62,9 @@ function W.new(E)
 		E.log(string.format("fuel truck: called, from %.0f m", q.d))
 	end
 	function S.leave(now)
-		if not t or t.phase == "leave" then return end
+		if not t or t.phase == "leave" or t.phase == "pack" then return end
 		if not alive(t.truck) or not alive(t.driver) then S.clear() return end
+		if crew.busy() then crew.back(now) phase("pack", now) return end
 		-- Zijn neus wijst naar het toestel: eerst een stuk achteruit, daar omdraaien, en over dezelfde vrije route weg.
 		hold(false)
 		phase("leave", now)
@@ -103,6 +107,7 @@ function W.new(E)
 		if now < t.look then return end
 		t.look = now + 0.3
 		local q, g = t.q, t.goal
+		local news = crew.tick(now)
 		local hd = math.atan2(q.ux, -q.uy) -- neus naar het toestel: vooruit is (-sin, cos)
 		if t.phase == "load" then
 			local ready = true
@@ -160,7 +165,9 @@ function W.new(E)
 				hold(true)
 				E.log(string.format("fuel truck: here after %.0f s, %.0f m away", now - t.at, near))
 				phase("there", now)
-				return "arrived"
+				if not g.stand then return "arrived" end
+				crew.start(t.driver, t.truck, g.stand, g.face, now)
+				return "stopped"
 			end
 			if stuck then
 				t.tries += 1
@@ -171,7 +178,12 @@ function W.new(E)
 			if now - t.at > 90 then return fail(string.format("took too long, %.0f m away", near)) end
 		elseif t.phase == "there" then
 			if not alive(t.truck) then return fail("the truck is gone") end
-			if now - t.at > 50 then t.at = now N("TASK::TASK_VEHICLE_TEMP_ACTION", "h,h,i32,i32->", t.driver, t.truck, 27, 60000) end
+			if news == "ready" then return "arrived" end
+			if news == "lost" then return fail("the mechanic is gone") end
+			if not crew.busy() and now - t.at > 50 then t.at = now N("TASK::TASK_VEHICLE_TEMP_ACTION", "h,h,i32,i32->", t.driver, t.truck, 27, 60000) end
+		elseif t.phase == "pack" then
+			-- Weggevlogen of klaar: pas als hij weer achter het stuur zit rijdt de wagen weg.
+			if news == "seated" or not crew.busy() then t.phase = "there" S.leave(now) end
 		elseif t.phase == "leave" then
 			if not alive(t.truck) then S.clear() return "gone" end
 			local x, y, z = N("ENTITY::GET_ENTITY_COORDS", "h,b->v3", t.truck, true)
