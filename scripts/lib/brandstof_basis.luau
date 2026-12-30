@@ -52,13 +52,21 @@ function B.button(label, control)
 	return prompt, hide
 end
 -- Zwart beeld voor een overgang; a = 0..1. Wordt het een seconde niet bijgewerkt, dan verdwijnt het vanzelf.
-local shade, fresh = 0, 0
-function B.dark(a) shade, fresh = math.clamp(a, 0, 1), vise.perf.now_ms() end
+-- text staat in het midden zolang het beeld zwart is, met puntjes die meelopen.
+local shade, fresh, words = 0, 0, nil
+function B.dark(a, text) shade, fresh, words = math.clamp(a, 0, 1), vise.perf.now_ms(), text end
 if type(vise.ui) == "table" and type(vise.ui.on_hud) == "function" then
 	vise.ui.on_hud(function()
 		if shade <= 0 or vise.perf.now_ms() - fresh > 1000 then return end
 		local w, h = vise.ui.viewport_size()
-		if w > 0 and h > 0 then vise.ui.draw_rect(0, 0, w, h, 0, 0, 0, shade) end
+		if w <= 0 or h <= 0 then return end
+		vise.ui.draw_rect(0, 0, w, h, 0, 0, 0, shade)
+		local seen = (shade - 0.7) / 0.3
+		if not words or seen <= 0 or not vise.ui.draw_text_px then return end
+		local size, y = h * 0.032, h * 0.48
+		local long = vise.ui.measure_text_px(words, size, 1)
+		vise.ui.draw_text_px(w / 2 - long / 2, y, words, size, 1, 1, 1, seen, 1, 0)
+		vise.ui.draw_text_px(w / 2 + long / 2, y, string.rep(".", 1 + fresh // 500 % 3), size, 1, 1, 1, seen, 1, 0)
 	end)
 end
 -- Kiezen hoeveel je tankt: een tweede knop (pijltje links) wisselt vol, half en vaste bedragen.

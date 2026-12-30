@@ -60,12 +60,11 @@ local function half(model)
 	return if r == r and r > 2 and r < 60 then r else 8
 end
 
--- Bewaard: eigen helipads en het gemeten verbruik
+-- Bewaard: het gemeten verbruik
 local function load(k) local ok, v = pcall(vise.storage.get, k) return if ok and type(v) == "table" then v else {} end
 local function store(k, v) local ok, e = pcall(vise.storage.set, k, v) if not ok then log("could not save " .. k .. ": " .. tostring(e)) end end
 local pads, use = {}, {}
 for _, p in PADS do table.insert(pads, p) end
-for _, p in load("pads") do if type(p) == "table" and type(p.x) == "number" and type(p.y) == "number" then Core.add(pads, p.x, p.y, 10) end end
 for k, m in load("use") do if type(m) == "table" and type(m.s) == "number" and type(m.u) == "number" and type(m.top) == "number" and type(m.gs) == "number" and type(m.gu) == "number" then use[k] = m end end
 
 -- Lampen van een helipad op de grond; een kleine zoekactie, een keer per landing.
@@ -77,7 +76,7 @@ local fill = Core.filler({ bank = bank, read = read, log = log, seconds = O.SECO
 	fill = function(h, f) if V(h) then N("VEHICLE::_SET_PETROL_LEVEL_FRACTION", "h,f32->", h, f) end end })
 local function put(h, f) if O.REAL_FUEL and V(h) then N("VEHICLE::_SET_PETROL_LEVEL_FRACTION", "h,f32->", h, f) end end
 local amounts = B.amounts(0x594C3A23, O.AMOUNTS)
-local nood = require("brandstof_nood")(B, O.EMERGENCY, 0x594C3A22, log, say)
+local nood = require("brandstof_nood")(B, O.EMERGENCY, 0x594C3A22, log, say, "Waiting on fuel truck")
 local burn, reburn = Core.burner({ read = read, fill = put, minutes = O.MINUTES }, use)
 local warn = Pomp.warner(O.WARN)
 -- Alle tankplekken voor dit toestel. Vliegtuigen: alleen vliegvelden. Helipads op een vliegveld vallen onder dat vliegveld.
@@ -90,7 +89,7 @@ end
 local function nearest(kind, x, y)
 	local best, d
 	for _, f in spots(kind) do local q = math.max(0, Core.far(x, y, f.x, f.y) - (f.r or 0)) if not d or q < d then best, d = f, q end end
-	return (if best.r then "airfield: " .. best.name elseif best.name then "helipad: " .. best.name else "helipad: your saved spot"), d
+	return (if best.r then "airfield: " .. best.name else "helipad: " .. best.name), d
 end
 local px, py = 0, 0
 local function visible(x, y, z) return N("CAMERA::IS_SPHERE_VISIBLE", "v3,f32->b", x, y, z, 4.0) == true end
@@ -116,7 +115,7 @@ local function place(kind, x, y, z)
 	if Core.far(x, y, RAFI.x, RAFI.y) <= RAFI.r then return { kind = "rafi" } end
 	-- Een helipad gaat voor: die op het dak van een vliegveld haalt de tankwagen niet.
 	local known = kind == "heli" and Core.pad(pads, x, y, PAD_R)
-	if known then return { kind = "pad", unit = O.PRICE_PAD, name = "helipad " .. (known.name or "saved") } end
+	if known then return { kind = "pad", unit = O.PRICE_PAD, name = "helipad " .. known.name } end
 	local f = Core.field(FIELDS, x, y)
 	if f then return { kind = if f.water then "pad" else "field", unit = O.PRICE_FIELD, name = f.name } end
 	if kind ~= "heli" then return { kind = "none" } end
@@ -236,20 +235,7 @@ local function tick()
 	local wanted = N("PLAYER::GET_PLAYER_WANTED_LEVEL", "h->i32", p) ~= 0
 	if nood.tick(h, now, not wanted and (site.kind == "unknown" or site.kind == "none"), O.PRICE_PAD) then hide() return end
 	if wanted then hide() amounts.hide() return end
-	if site.kind == "unknown" then
-		if now - site.t > 8 and not site.done and prompt("Save this spot as helipad") then
-			hide()
-			if Core.add(pads, x, y, 10) then
-				local mine = {}
-				for i = #PADS + 1, #pads do table.insert(mine, pads[i]) end
-				store("pads", mine)
-			end
-			say("Helipad saved. You can refuel here from now on.")
-			site = nil
-		end
-		return
-	end
-	if site.kind ~= "field" and site.kind ~= "pad" then return end
+	if site.kind ~= "field" and site.kind ~= "pad" then hide() return end
 	if now >= (site.look or 0) then
 		site.look = now + 1
 		local cap, level = read(h)

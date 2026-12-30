@@ -14,12 +14,6 @@ function K.pad(pads, x, y, r)
 	for _, p in pads do if K.far(x, y, p.x, p.y) <= r then return p end end
 	return nil
 end
-function K.add(pads, x, y, gap)
-	if K.pad(pads, x, y, gap) then return false end
-	table.insert(pads, { x = x, y = y })
-	return true
-end
-
 -- Staat het toestel op een dak? Rondom moet de grond op genoeg plekken veel lager liggen.
 function K.roof(ground, x, y, z, drop, need)
 	local low, seen = 0, 0

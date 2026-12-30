@@ -2,7 +2,8 @@
 -- Noodhulp: bijna leeg en geen tankplek in de buurt. Duurder, en maar een klein beetje: genoeg om een tankplek te halen.
 local Core = require("brandstof_kern")
 local FADE = 1 -- seconden naar zwart, en weer terug
-return function(B, O, label, log, say)
+-- words: de tekst in het zwarte beeld
+return function(B, O, label, log, say, words)
 	local N, S = B.N, {}
 	local prompt, hide = B.button(label)
 	local function read(h)
@@ -36,7 +37,7 @@ return function(B, O, label, log, say)
 		if dark then
 			hide()
 			if light then
-				B.dark(1 - (now - light) / FADE)
+				B.dark(1 - (now - light) / FADE, words)
 				if now - light >= FADE then
 					if text then say(text) end
 					dark, light, text, since, rest = nil, nil, nil, nil, now + 5
@@ -44,7 +45,7 @@ return function(B, O, label, log, say)
 				end
 				return true
 			end
-			B.dark((now - dark) / FADE)
+			B.dark((now - dark) / FADE, words)
 			if now - dark < FADE then return true end
 			if not text and not fill.busy() then
 				local cap, level = read(h)

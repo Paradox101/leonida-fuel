@@ -7,7 +7,7 @@ local BOAT = {
 	SECONDS = 15, -- for a completely empty tank
 	WARN = { 0.2, 0.1 }, -- warn at this part of the tank
 	AMOUNTS = { "half", 100, 250 }, -- choices besides a full tank: half, or for this amount
-	EMERGENCY = { BELOW = 0.05, GIVE = 0.15, FEE = 250, TIMES = 3, WAIT = 4, BLACK = 2.5, CLOCK = 20 }, -- emergency fuel: from 5% down, fills to 15%, call-out fee, price x 3, seconds until the screen fades, seconds black, minutes the clock moves on
+	EMERGENCY = { BELOW = 0.05, GIVE = 0.15, FEE = 250, TIMES = 3, WAIT = 4, BLACK = 4, CLOCK = 60 }, -- emergency fuel: from 5% down, fills to 15%, call-out fee, price x 3, seconds until the screen fades, seconds black, minutes the clock moves on
 	MAP = 0.2, -- from here down all fuel spots are on the map
 	RESERVE = 0.1, -- a yacht never comes back with less
 }
@@ -20,7 +20,7 @@ local AIR = {
 	REAL_FUEL = true, -- hovering, descending and idling use fuel too
 	WARN = { 0.2, 0.1 },
 	AMOUNTS = { "half", 100, 250 }, -- choices besides a full tank: half, or for this amount
-	EMERGENCY = { BELOW = 0.05, GIVE = 0.15, FEE = 250, TIMES = 3, WAIT = 4, BLACK = 2.5, CLOCK = 20 }, -- emergency fuel: from 5% down, fills to 15%, call-out fee, price x 3, seconds until the screen fades, seconds black, minutes the clock moves on
+	EMERGENCY = { BELOW = 0.05, GIVE = 0.15, FEE = 250, TIMES = 3, WAIT = 4, BLACK = 4, CLOCK = 60 }, -- emergency fuel: from 5% down, fills to 15%, call-out fee, price x 3, seconds until the screen fades, seconds black, minutes the clock moves on
 	MAP = 0.2,
 }
 local Base = require("brandstof_basis")

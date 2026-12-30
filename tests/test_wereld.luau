@@ -102,7 +102,8 @@ vise.native = { available = function() return true end, handle_valid = function(
 		return F[n](...)
 	end }
 vise.perf = { now_ms = function() return W.t * 1000 end }
-vise.ui = { on_hud = function(f) W.hud = f end, viewport_size = function() return 100, 100 end, draw_rect = function(_, _, _, _, _, _, _, a) W.zwart = a end }
+vise.ui = { on_hud = function(f) W.hud = f end, viewport_size = function() return 100, 100 end, draw_rect = function(_, _, _, _, _, _, _, a) W.zwart = a end,
+	measure_text_px = function() return 40, 5 end, draw_text_px = function(_, _, s) if #s > 3 then W.woord = s end return true end }
 F["CLOCK::ADD_TO_CLOCK_TIME"] = function(u, m) W.klok += u * 60 + m end
 vise.gameui = { generation = function() return 1 end, text_set = function(l, s) W.tekst[l] = s return true end, text_clear = function() end, text_key = function() return 1 end, text_key_release = function() end }
 vise.events = { on = function(n, f) W.ev[n] = W.ev[n] or {} table.insert(W.ev[n], f) return 1 end, emit = function(n, d) for _, f in W.ev[n] or {} do f(d) end

@@ -112,7 +112,7 @@ local E = { N = N, amounts = amounts, valid = vise.native.handle_valid, boat = b
 	seconds = O.SECONDS, prompt = prompt, say = say, log = log, found = found,
 	save = function(t) local ok, e = pcall(vise.storage.set, "fuel", t) if not ok then log("could not save the tank: " .. tostring(e)) end end }
 local S = Core.new(E)
-local nood = require("brandstof_nood")(B, O.EMERGENCY, 0x594C3A02, log, say)
+local nood = require("brandstof_nood")(B, O.EMERGENCY, 0x594C3A02, log, say, "Waiting on fuel boat")
 local lastError, nextScan, nextMark, nextFuel, nextSave = nil, 0, 0, 0, 0
 local save = Core.saver(E, O.YACHT_USE)
 local fuel = {}

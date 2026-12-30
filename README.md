@@ -6,7 +6,7 @@ Paid refueling for **boats, helicopters and planes** in GTA VI story mode.
 
 **Helicopters and planes**
 - **Airfields:** call a fuel truck. It drives up, fills your tank, turns around and leaves. When it can't reach you, the ground crew brings a hose.
-- **Helipads and rooftops:** refuel a helicopter directly. 59 helipads are known, and you can save your own spots.
+- **Helipads and rooftops:** refuel a helicopter directly. 59 helipads are known, and flat rooftops work too.
 - **Fuel use:** a full tank lasts about 30 minutes at cruise speed. Hovering, descending and idling use fuel too.
 
 **Boats**
