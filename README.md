@@ -33,7 +33,7 @@
 
 ## Install
 
-**You need:** GTA VI story mode 1.0.2.2 and **VISE Luau**. Leonida Fuel does not work without VISE.
+**You need:** GTA VI story mode 1.0.2.1 and **VISE Luau**. Leonida Fuel does not work without VISE.
 
 1. **Back up your save** and close the game.
 2. **Download** `leonida-fuel-0.2.2.zip` from the [latest release](https://github.com/Paradox101/leonida-fuel/releases/latest) and unpack it. Want to check the download? Each release lists its SHA-256. Compare it with the output of `Get-FileHash leonida-fuel-0.2.2.zip` in PowerShell.
