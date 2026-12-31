@@ -127,7 +127,9 @@ Open `scripts\brandstof.luau` with Notepad. Changes work as soon as you save the
 
 This is an early version, tested on one PC and mostly with a helicopter. Of the planes, the mechanic has only been tested with a few, including a very large one. Not every marina on the map is sure to have a pump.
 
-## Credits
+## Credits and license
+
+Leonida Fuel is made by [Paradox101](https://github.com/Paradox101) and licensed under the [GNU General Public License v3.0](LICENSE): you may use, change and share it, as long as changed versions you publish stay open source under the same license.
 
 Helipad locations by [GTA6MAP.IO](https://gta6map.io), used with permission. Airfield and marina locations by [gtadb.org](https://map.gtadb.org), CC BY 4.0. See [CREDITS.md](CREDITS.md).
 
