@@ -33,10 +33,10 @@
 
 ## Install
 
-**You need:** GTA VI story mode 1.0.2.1 and **VISE Luau**. Leonida Fuel does not work without VISE.
+**You need:** GTA VI story mode 1.0.2.2 and **VISE Luau**. Leonida Fuel does not work without VISE.
 
 1. **Back up your save** and close the game.
-2. **Download** `leonida-fuel-0.2.1.zip` from the [latest release](https://github.com/Paradox101/leonida-fuel/releases/latest) and unpack it. Want to check the download? Each release lists its SHA-256. Compare it with the output of `Get-FileHash leonida-fuel-0.2.1.zip` in PowerShell.
+2. **Download** `leonida-fuel-0.2.2.zip` from the [latest release](https://github.com/Paradox101/leonida-fuel/releases/latest) and unpack it. Want to check the download? Each release lists its SHA-256. Compare it with the output of `Get-FileHash leonida-fuel-0.2.2.zip` in PowerShell.
 3. **Find your VISE folder:** the one that contains `vise.log`. On Tequila Native that is the `native` folder, on other ports it is usually the folder of the program that runs the game. No `vise.log`? Start the game once with VISE installed.
 4. **Copy the `scripts` and `plugins` folders** from the `native` folder in the zip into your VISE folder. Choose to merge the folders if Windows asks.
 5. **Start story mode.** Land on a helipad or at an airfield with some fuel missing, and stand still. The refuel button appears at the bottom right.
@@ -120,7 +120,7 @@ Open `scripts\brandstof.luau` with Notepad. Changes work as soon as you save the
 ## Not working?
 
 - **No button?** Stand completely still for a few seconds. With a nearly full tank there is no button either.
-- **Still nothing?** Look in `vise.log` for lines with `[Leonida Fuel]`. You should see `0.2.1 loaded`. If not, check that the files are in the folders shown above.
+- **Still nothing?** Look in `vise.log` for lines with `[Leonida Fuel]`. You should see `0.2.2 loaded`. If not, check that the files are in the folders shown above.
 - **No hose?** Check that `leonida-hose.asi` is in `plugins` and restart the game: plugins only load at the start.
 - **Fuel jumps up and down?** Another mod may be changing it too. Set `REAL_FUEL = false` in the settings.
 - **Found a bug?** [Open an issue](https://github.com/Paradox101/leonida-fuel/issues) and add the `[Leonida Fuel]` lines from the log.

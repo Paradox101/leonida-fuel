@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.2.2 (2026-12-31)
 
 - The hose now lies where the mechanic really walked, also when they have to go around something
 - The mechanic wears a high-vis vest and ear protection
