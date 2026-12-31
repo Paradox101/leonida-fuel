@@ -29,7 +29,7 @@
 
 ![The hose runs from the reel on the trailer to the helicopter](images/hose-from-the-reel.jpg)
 
-![Refueling a big plane, photo from an earlier version with another truck](images/jumbo-under-the-wing.jpg)
+![Refueling a big plane](images/jumbo-refueling.jpg)
 
 ## Install
 
