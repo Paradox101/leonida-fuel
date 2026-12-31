@@ -1,5 +1,5 @@
 # Test buiten het spel: nagemaakte spelfuncties om de echte mod heen. Gebruik: python test.py <luau.exe> <tijdelijke map>
-import subprocess,sys,os,glob
+import subprocess,sys,os,glob,re
 D=os.path.dirname(os.path.abspath(__file__)); X=D+'/../native/scripts'; L=sys.argv[1]; T=sys.argv[2]
 rd=lambda p:open(p,encoding='utf8').read().replace('--!nonstrict','')
 src='local W={}\nlocal vise={}\nlocal MODS={}\nlocal cache={}\nlocal function require(n) if not cache[n] then cache[n]=MODS[n]() end return cache[n] end\n'
@@ -7,6 +7,12 @@ for p in glob.glob(X+'/lib/brandstof_*.luau'):
     k=os.path.basename(p)[:-5]
     if k!='brandstof_melding': src+=f'MODS["{k}"]=function()\n{rd(p)}\nend\n'
 assert 'local WORK = 11 ' in src; src=src.replace('local WORK = 11 ','local WORK = 90 ') # hier 10 beelden per seconde, in het spel 60
+# De echte omtrekken eerst los proberen; daarna krijgt Wild Hog in de nagemaakte wereld een ruim vak, want daar staan de muren en paden van de gevallen.
+velden=open(X+'/lib/brandstof_lucht.luau',encoding='utf8').read(); velden=velden[velden.index('local FIELDS'):]; velden=velden[:velden.index('\n}')+2]
+p=os.path.join(T,'velden_test.luau'); open(p,'w',encoding='utf8').write('local K=(function()\n'+rd(X+'/lib/brandstof_kern.luau')+'\nend)()\n'+velden+'\n'+rd(D+'/velden.luau'))
+u=subprocess.run([L,p],capture_output=True,text=True,encoding='utf8'); print(u.stdout,u.stderr)
+if 'velden goed' not in u.stdout: sys.exit(1)
+src,k=re.subn(r'(name = "Wild Hog Airfield", x = -7245, y = 3379), edge = \{[^}]*\}',r'\1, r = 550',src); assert k==1
 src+='MODS["brandstof_melding"]=function() return {new=function() return {show=function(s) W.said=s table.insert(W.all,s) end} end} end\n'
 J=D+"/../../yacht-life/scripts"
 if os.path.exists(J):

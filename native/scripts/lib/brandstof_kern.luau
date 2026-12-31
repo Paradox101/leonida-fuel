@@ -5,9 +5,25 @@ local K = {}
 
 function K.far(ax, ay, bx, by) return math.sqrt((ax - bx) ^ 2 + (ay - by) ^ 2) end
 
+-- Hoe ver x, y buiten de plek f ligt: 0 is erop. f heeft een omtrek (edge), een straal (r) of alleen een punt.
+function K.away(f, x, y)
+	local e = f.edge
+	if not e then return math.max(0, K.far(x, y, f.x, f.y) - (f.r or 0)) end
+	local inside, best = false, math.huge
+	local ax, ay = e[#e - 1], e[#e]
+	for i = 1, #e, 2 do
+		local bx, by = e[i], e[i + 1]
+		if (ay > y) ~= (by > y) and x < (bx - ax) * (y - ay) / (by - ay) + ax then inside = not inside end
+		local dx, dy = bx - ax, by - ay
+		local t = math.clamp(((x - ax) * dx + (y - ay) * dy) / math.max(dx * dx + dy * dy, 1e-6), 0, 1)
+		best = math.min(best, K.far(x, y, ax + t * dx, ay + t * dy))
+		ax, ay = bx, by
+	end
+	return if inside then 0 else best
+end
 -- Het vliegveld waar x, y op ligt, of nil.
 function K.field(fields, x, y)
-	for _, f in fields do if K.far(x, y, f.x, f.y) <= f.r then return f end end
+	for _, f in fields do if K.away(f, x, y) == 0 then return f end end
 	return nil
 end
 function K.pad(pads, x, y, r)

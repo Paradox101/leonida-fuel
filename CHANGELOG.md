@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Fixed: the fuel truck could be called from houses and roads around an airfield. Airfields now have their real outline instead of a circle
+
 ## 0.2.0 (2026-12-31)
 
 - New hose: one hose that unrolls from the reel on the trailer, lies in natural curves and rolls up again when the mechanic walks back. Needs the new `leonida-hose.asi`

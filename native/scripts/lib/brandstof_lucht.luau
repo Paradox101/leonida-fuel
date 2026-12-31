@@ -6,19 +6,19 @@ local Core, Truck, Pomp = require("brandstof_kern"), require("brandstof_wagen"),
 return function(B, O)
 local N, V = B.N, B.valid
 local PAD_R = 25 -- meter rond een bekende helipad
--- Vliegvelden: midden en straal in meters. Plaatsen: GTA VI Landmarks Data, gtadb.org (CC BY 4.0).
+-- Vliegvelden: midden en omtrek (x, y, x, y...) in meters, overgetekend van de kaart op map.gtadb.org; watervliegtuigen: straal. Plaatsen: GTA VI Landmarks Data, gtadb.org (CC BY 4.0).
 local FIELDS = {
-	{ name = "Vice City International", x = -2550, y = -750, r = 1150 },
-	{ name = "Southpoint Airfield", x = -2776, y = -4330, r = 600 },
-	{ name = "Mariana County Airfield", x = -4106, y = -2917, r = 550 },
-	{ name = "Henry J Edwards Airport", x = -5908, y = -2475, r = 700 },
-	{ name = "Mile Zero Air Station", x = -6956, y = -6403, r = 900 },
-	{ name = "Wild Hog Airfield", x = -7245, y = 3379, r = 550 },
-	{ name = "Kelly County Airfield", x = -4254, y = 5527, r = 500 },
-	{ name = "Central Kelly Airstrip", x = -4238, y = 4071, r = 500 },
-	{ name = "Leonard County Airfield", x = -1573, y = 3339, r = 450 },
-	{ name = "Sundown Private Airfield", x = -817, y = 4360, r = 500 },
-	{ name = "Lummox County Airfield", x = -3607, y = 7823, r = 500 },
+	{ name = "Vice City International", x = -2550, y = -750, edge = { -3711, -175, -3580, -94, -3074, -110, -2062, -143, -1964, -241, -1948, -1008, -1938, -1367, -1997, -1563, -2127, -1612, -2356, -1563, -2780, -1449, -3107, -1269, -3401, -959, -3646, -698, -3727, -453 } },
+	{ name = "Southpoint Airfield", x = -2776, y = -4330, edge = { -2816, -4178, -2738, -4178, -2677, -4248, -2677, -4313, -2722, -4337, -2734, -4468, -2743, -4631, -2812, -4631, -2812, -4525, -2845, -4525, -2845, -4476, -2816, -4476 } },
+	{ name = "Mariana County Airfield", x = -4106, y = -2917, edge = { -4191, -2896, -4040, -2871, -4011, -2924, -4093, -2969, -4183, -2969 } },
+	{ name = "Henry J Edwards Airport", x = -5908, y = -2475, edge = { -5948, -2286, -5903, -2291, -5830, -2417, -5711, -2588, -5658, -2646, -5658, -2678, -5699, -2719, -5740, -2719, -5781, -2662, -5830, -2580, -5838, -2531, -5903, -2527, -5977, -2482, -6050, -2474, -6050, -2417, -5985, -2376, -5972, -2331 } },
+	{ name = "Mile Zero Air Station", x = -6956, y = -6403, edge = { -7093, -5985, -6930, -5928, -6832, -5969, -6791, -6132, -6709, -6197, -6660, -6377, -6603, -6556, -6563, -6654, -6546, -6916, -6652, -6981, -6669, -7112, -6848, -7128, -7093, -7193, -7224, -7144, -7452, -7210, -7648, -7128, -7673, -7030, -7518, -6785, -7436, -6614, -7518, -6597, -7420, -6377, -7469, -6312, -7460, -6271, -7322, -6059, -7224, -6091 } },
+	{ name = "Wild Hog Airfield", x = -7245, y = 3379, edge = { -7562, 3034, -7268, 3434, -7227, 3523, -7178, 3540, -7137, 3548, -7088, 3507, -7105, 3466, -7309, 3189, -7341, 3164, -7382, 3164, -7513, 2993, -7545, 2993 } },
+	{ name = "Kelly County Airfield", x = -4254, y = 5527, edge = { -4502, 5524, -4502, 5573, -4449, 5654, -4306, 5654, -4302, 5593, -4086, 5589, -4004, 5577, -4004, 5524 } },
+	{ name = "Central Kelly Airstrip", x = -4238, y = 4071, edge = { -4470, 4068, -4013, 4103, -4009, 4047, -4062, 4043, -4290, 4027, -4458, 4019, -4474, 4039 } },
+	{ name = "Leonard County Airfield", x = -1573, y = 3339, edge = { -1650, 3523, -1601, 3568, -1474, 3556, -1474, 3491, -1544, 3483, -1544, 3132, -1650, 3128 } },
+	{ name = "Sundown Private Airfield", x = -817, y = 4360, edge = { -963, 4516, -930, 4544, -849, 4496, -792, 4434, -735, 4357, -690, 4279, -677, 4210, -714, 4189 } },
+	{ name = "Lummox County Airfield", x = -3607, y = 7823, edge = { -3594, 7967, -3553, 7975, -3541, 7950, -3553, 7901, -3537, 7873, -3569, 7836, -3594, 7816, -3627, 7697, -3663, 7701, -3631, 7816, -3651, 7844, -3627, 7869, -3602, 7881 } },
 	{ name = "Flying Whale Seaplanes", x = -6573, y = -460, r = 200, water = true },
 	{ name = "Sherwin Boatworks Seaplanes", x = -6373, y = -6694, r = 150, water = true }, -- GTA6MAP.IO
 }
@@ -138,8 +138,8 @@ end
 -- De dichtstbijzijnde; bij een vliegveld telt de rand.
 local function nearest(kind, x, y)
 	local best, d
-	for _, f in spots(kind) do local q = math.max(0, Core.far(x, y, f.x, f.y) - (f.r or 0)) if not d or q < d then best, d = f, q end end
-	return (if best.r then "airfield: " .. best.name else "helipad: " .. best.name), d
+	for _, f in spots(kind) do local q = Core.away(f, x, y) if not d or q < d then best, d = f, q end end
+	return (if best.r or best.edge then "airfield: " .. best.name else "helipad: " .. best.name), d
 end
 local px, py = 0, 0
 local function visible(x, y, z) return N("CAMERA::IS_SPHERE_VISIBLE", "v3,f32->b", x, y, z, 4.0) == true end
