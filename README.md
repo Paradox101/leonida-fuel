@@ -17,7 +17,7 @@
 - **Fuel matters.** A full tank lasts about 30 minutes at cruise speed. Hovering, descending and idling use fuel too.
 
 ### 🛥️ Boats
-- **Boat pumps** for yachts and small boats. Pumps you come across are added to your map.
+- **Boat pumps** at marina docks, for yachts and small boats. See [how to refuel a boat](#refuel-a-boat).
 - **Works with [Yacht Life: Extended](https://github.com/Paradox101/yacht-life-extended).** It remembers the tank of your yacht, and your captain can refuel.
 
 ### 🗺️ Everywhere
@@ -79,6 +79,14 @@ Stand still to refuel. A yacht has to be at anchor to use a pump.
 ## Where to refuel
 
 ![Map of 13 airfields and seaplane bases, 59 helipads and 11 marinas](images/map.svg)
+
+### Refuel a boat
+
+1. **Sail to a marina.** Vice Beach, Vice City and Shoeless Keys are sure to have a pump. In total 11 marinas are marked on your map: zoom in to see the icons.
+2. **Stop next to a fuel pump on the dock,** within about 15 metres, or 35 metres with a yacht. Drop the anchor of a yacht.
+3. **Stay at the wheel and press E** (D-pad right).
+
+Pumps you pass are added to your map. Not every marina is sure to have one.
 
 ## Prices and settings
 
