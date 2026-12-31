@@ -180,6 +180,6 @@ end
 function W.at(x, y, z) for _, h in { W.me, W.craft } do W.ent[h].x, W.ent[h].y, W.ent[h].z = x, y, z end end
 function W.ballen() local n = 0 for _, e in W.ent do if e.model == "prop_am_golf_ball_01a" then n += 1 end end return n end
 function W.pistool() for h, e in W.ent do if e.model == "prop_am_gaspump_handle_01a" then return h, e end end end
-function W.count() local n = 0 for h, e in W.ent do if e.model == "bison3800" or e.model == "trailerjetfuel" or e.model == "s_m_x_aa_genmechanic_00" then n += 1 end end return n end
+function W.count() local n = 0 for h, e in W.ent do if e.model == "bison3800" or e.model == "trailerjetfuel" or e.model == "s_m_x_aa_speedwaystaffhighvis_00" then n += 1 end end return n end
 function W.pushed(sec) W.press = true W.run(sec or 0.2) end
 function W.has(s) for _, v in W.all do if string.find(v, s, 1, true) then return true end end return false end

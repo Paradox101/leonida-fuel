@@ -144,7 +144,7 @@ end
 local px, py = 0, 0
 local function visible(x, y, z) return N("CAMERA::IS_SPHERE_VISIBLE", "v3,f32->b", x, y, z, 4.0) == true end
 local truck = Truck.new({ volume = O.VOLUME, hose = O.HOSE, ground = ground, N = N, valid = V, log = log, visible = visible, player = function() return px, py end,
-	models = { truck = vise.mm3_64("bison3800"), trailer = vise.mm3_64("trailerjetfuel"), driver = vise.mm3_64("s_m_x_aa_genmechanic_00") } })
+	models = { truck = vise.mm3_64("bison3800"), trailer = vise.mm3_64("trailerjetfuel"), driver = vise.mm3_64("s_m_x_aa_speedwaystaffhighvis_00") } })
 
 -- Het toestel dat de speler bestuurt.
 local kinds = {}

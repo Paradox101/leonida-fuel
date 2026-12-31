@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- The hose now lies where the mechanic really walked, also when they have to go around something
+- The mechanic wears a high-vis vest and ear protection
+
 ## 0.2.1 (2026-12-31)
 
 - Fixed: the fuel truck could be called from houses and roads around an airfield. Airfields now have their real outline instead of a circle

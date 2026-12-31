@@ -6,7 +6,7 @@
 local M = {}
 M.MOST = 34 -- stukken op de grond; stuk 0 hangt aan de haspel, het laatste gaat naar de hand
 local FINE = 0.15 -- meter tussen de rekenpunten van de lijn
-local REACH = 0.9 -- meter tussen zijn voeten en waar de slang de grond raakt
+local REACH = 1.2 -- meter tussen zijn voeten en waar de slang de grond raakt
 local THICK = 0.05
 local DEEP = 0.15 -- wat nog niet ligt, zit net onder de grond
 local QUICK = 4 -- m/s: sneller schuift het einde niet
@@ -18,51 +18,19 @@ function M.hang(d, h)
 	return d / 2 * math.sqrt(1 + a * a) + d / (2 * a) * math.log(a + math.sqrt(1 + a * a))
 end
 
--- Een vloeiende lijn langs de punten (x, y), met een lichte slinger; stopt REACH voor het laatste punt.
-function M.line(points, random)
-	local x, y, total = {}, {}, 0
-	for i = 2, #points do total += math.sqrt((points[i][1] - points[i - 1][1]) ^ 2 + (points[i][2] - points[i - 1][2]) ^ 2) end
-	local wide, wave, phase = math.min(0.3, total * 0.03), math.max(4.5, total / (2 + random())), random() * 6.28
-	local gone = 0
-	for i = 2, #points do
-		local a, b = points[i - 1], points[i]
-		local dx, dy = b[1] - a[1], b[2] - a[2]
-		local d = math.sqrt(dx * dx + dy * dy)
-		if d > 0.01 then
-			for k = 0, math.ceil(d / FINE) - 1 do
-				local s = k * FINE
-				local at = gone + s
-				local off = wide * math.sin(at / wave * 6.28 + phase) * math.clamp(math.min(at, total - at) / 2, 0, 1)
-				table.insert(x, a[1] + dx / d * s - dy / d * off) table.insert(y, a[2] + dy / d * s + dx / d * off)
-			end
-		end
-		gone += d
-	end
-	local e = points[#points]
-	table.insert(x, e[1]) table.insert(y, e[2])
-	-- Bochten rond maken: steeds het gemiddelde met de buren.
-	for _ = 1, 130 do
-		local px, py = x[1], y[1]
-		for i = 2, #x - 1 do
-			local cx, cy = x[i], y[i]
-			x[i], y[i] = (px + 2 * cx + x[i + 1]) / 4, (py + 2 * cy + y[i + 1]) / 4
-			px, py = cx, cy
-		end
-	end
-	local s = { 0 }
-	for i = 2, #x do s[i] = s[i - 1] + math.sqrt((x[i] - x[i - 1]) ^ 2 + (y[i] - y[i - 1]) ^ 2) end
-	return { x = x, y = y, s = s, long = math.max(s[#s] - REACH, 0.5) }
-end
+-- Hoeveel stukken er nodig zijn voor een wandeling van zoveel meter. Loopt hij om, dan worden de stukken langer.
+function M.pieces(long) return math.clamp(math.ceil((long - REACH) / 0.55), 4, M.MOST) end
 
--- Hoeveel stukken er nodig zijn voor deze lijn.
-function M.pieces(line) return math.clamp(math.ceil(line.long / 0.55), 4, M.MOST) end
-
--- E: ground(x, y, z), move(punt 0..n, x, y, z), length(stuk 0..n+1, meter). z: hoogte van de grond bij de start.
-function M.new(E, line, n, ax, ay, az, z)
+-- De slang ligt waar hij echt gelopen heeft, met een lichte slinger. Een vooraf bedachte lijn klopte niet als hij om iets heen moest (2026-12-31).
+-- E: ground(x, y, z), move(punt 0..n, x, y, z), length(stuk 0..n+1, meter). fx, fy: waar de slang bij de haspel de grond raakt;
+-- long: geschatte wandeling; ax, ay, az: de haspel; z: hoogte van de grond bij de start.
+function M.new(E, fx, fy, long_, n, ax, ay, az, z, random)
 	local S = { awake = true }
-	local L = line.long / n
-	local x, y, s, g = line.x, line.y, line.s, {}
-	local near, tip, last, calm = 1, 0, nil, 0
+	local L = math.max(long_ - REACH, 0.5) / n
+	local x, y, s, g = { fx }, { fy }, { 0 }, {}
+	local rx, ry, walked = { fx }, { fy }, 0 -- zijn voetstappen, zonder slinger
+	local wide, wave, phase = math.min(0.18, long_ * 0.02), math.max(4.5, long_ / (2 + random())), random() * 6.28
+	local tip, last, calm, back = 0, nil, 0, nil
 	local node, long = {}, {}
 	local function floor(i)
 		if not g[i] then
@@ -73,6 +41,7 @@ function M.new(E, line, n, ax, ay, az, z)
 		return g[i]
 	end
 	local function at(d) -- de plek op d meter langs de lijn
+		if #s < 2 then return x[1], y[1], floor(1) + THICK end
 		local lo, hi = 1, #s
 		while hi - lo > 1 do local m = (lo + hi) // 2 if s[m] <= d then lo = m else hi = m end end
 		local f = math.clamp((d - s[lo]) / math.max(s[hi] - s[lo], 1e-6), 0, 1)
@@ -90,7 +59,35 @@ function M.new(E, line, n, ax, ay, az, z)
 		long[i] = l
 		E.length(i, l)
 	end
+	-- Hij is op px, py: maak de lijn langer, en rond wat nog niet ligt af.
+	local function follow(px, py)
+		while true do
+			local k = #rx
+			local dx, dy = px - rx[k], py - ry[k]
+			local d = math.sqrt(dx * dx + dy * dy)
+			if d < FINE then return end
+			rx[k + 1], ry[k + 1] = rx[k] + dx / d * FINE, ry[k] + dy / d * FINE
+			walked += FINE
+			local o = math.max(1, k - 4)
+			local ux, uy = rx[k + 1] - rx[o], ry[k + 1] - ry[o]
+			local u = math.max(math.sqrt(ux * ux + uy * uy), 0.01)
+			local off = wide * math.sin(walked / wave * 6.28 + phase) * math.clamp(walked / 2, 0, 1)
+			x[k + 1], y[k + 1] = rx[k + 1] - uy / u * off, ry[k + 1] + ux / u * off
+			local from = k + 1
+			while from > 2 and s[from - 1] > tip + FINE do from -= 1 end
+			for _ = 1, 4 do
+				local qx, qy = x[from - 1], y[from - 1]
+				for i = from, k do
+					local cx, cy = x[i], y[i]
+					x[i], y[i] = (qx + 2 * cx + x[i + 1]) / 4, (qy + 2 * cy + y[i + 1]) / 4
+					qx, qy = cx, cy
+				end
+			end
+			for i = from, k + 1 do s[i] = s[i - 1] + math.sqrt((x[i] - x[i - 1]) ^ 2 + (y[i] - y[i - 1]) ^ 2) g[i] = nil end
+		end
+	end
 	local function lay()
+		L = math.max(L, tip / n) -- hij liep verder dan gedacht: alle punten schuiven een beetje op langs dezelfde lijn
 		local a, b, c = at(tip)
 		for i = 0, n do
 			if i * L <= tip + 1e-4 then put(i, at(i * L))
@@ -106,17 +103,24 @@ function M.new(E, line, n, ax, ay, az, z)
 		end
 	end
 	lay()
-	-- Elk beeld. px, py: zijn voeten; hx, hy, hz: het pistool. Heen en terug gaan hetzelfde: het einde volgt hem langs de lijn.
-	function S.tick(now, px, py, hx, hy, hz)
+	-- Elk beeld. px, py: zijn voeten; hx, hy, hz: het pistool; home: hij brengt het pistool terug, dan rolt de slang op tot waar hij is.
+	function S.tick(now, px, py, hx, hy, hz, home)
 		local dt = if last then math.clamp(now - last, 0, 0.1) else 0
 		last = now
-		local best, bd = near, math.huge
-		for i = math.max(1, near - 20), math.min(#x, near + 20) do
-			local d = (x[i] - px) ^ 2 + (y[i] - py) ^ 2
-			if d < bd then best, bd = i, d end
+		local to
+		if home then
+			back = back or #x
+			local best, bd = back, math.huge
+			for i = 1, back do
+				local d = (x[i] - px) ^ 2 + (y[i] - py) ^ 2
+				if d < bd then best, bd = i, d end
+			end
+			back = best
+			to = math.max(s[best] - REACH, 0)
+		else
+			follow(px, py)
+			to = math.max(s[#s] - REACH, 0)
 		end
-		near = best
-		local to = math.clamp(s[near] - REACH, 0, line.long)
 		local step = math.clamp((to - tip) * math.min(1, dt * 8), -QUICK * dt, QUICK * dt)
 		if math.abs(to - tip) < 0.01 then step = to - tip end
 		calm = if math.abs(step) > 1e-4 then 0 else calm + dt
@@ -125,7 +129,7 @@ function M.new(E, line, n, ax, ay, az, z)
 		stretch(n + 1, math.clamp(M.hang(math.sqrt((hx - e[1]) ^ 2 + (hy - e[2]) ^ 2), hz - e[3]) + 0.04, 0.3, 40))
 		S.awake = calm < 1
 	end
-	S.node, S.long, S.tip = node, long, function() return tip end
+	S.node, S.long, S.tip, S.piece = node, long, function() return tip end, function() return L end
 	return S
 end
 return M

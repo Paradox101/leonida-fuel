@@ -100,7 +100,7 @@ function M.new(E)
 		N("PHYSICS::_ROPE_SET_LENGTH", "h,buf,i32->", h.rope[i], request, 0)
 	end
 	local function place(h, i, x, y, z) N("ENTITY::SET_ENTITY_COORDS", "h,v3,b,b,b,b->", h.ball[i], x, y, z - UNDER, false, false, false, false) end
-	-- Al bij het uitstappen: de lijn uitrekenen en de ballen aanvragen. Dan is alles klaar als hij het pistool pakt.
+	-- Al bij het uitstappen: de lengte schatten en de ballen aanvragen. Dan is alles klaar als hij het pistool pakt.
 	local function prepare(now)
 		if wrong then return end
 		local kar = alive(t.trailer)
@@ -113,10 +113,11 @@ function M.new(E)
 		if t.stand.via then table.insert(points, t.stand.via) end
 		table.insert(points, t.stand)
 		local ground = E.ground or function() end
-		local line = Slang.line(points, math.random)
-		local n = Slang.pieces(line)
+		local long = 0 -- ongeveer; de slang volgt straks zijn echte voetstappen
+		for i = 2, #points do local a, b = points[i - 1], points[i] long += math.sqrt((a[1] - b[1]) ^ 2 + (a[2] - b[2]) ^ 2) end
+		local n = Slang.pieces(long)
 		local low = ground(fx, fy, z + 0.5) or z - 1.2
-		local h = { on = on, p = p, line = line, n = n, x = x, y = y, z = z, low = low, req = {}, ball = {}, rope = {}, long = {}, since = now }
+		local h = { on = on, p = p, fx = fx, fy = fy, far = long, n = n, x = x, y = y, z = z, low = low, req = {}, ball = {}, rope = {}, long = {}, since = now }
 		for i = 0, n do
 			local id = N("VISE::_CREATE_OBJECT_TRACKED", "u64,v3,b->u32", vise.mm3_64(BALL), fx, fy, low - UNDER, true)
 			if type(id) ~= "number" or id == 0 then E.log("mechanic: no hose, the game made no anchors") for _, r in h.req do table.insert(lost, r) end return end
@@ -140,10 +141,10 @@ function M.new(E)
 		end
 		if next(h.req) or not alive(t.nozzle) then return end
 		h.made = now
-		h.sim = Slang.new({ ground = E.ground or function() end, move = function(i, x, y, z) place(h, i, x, y, z) end, length = function(i, l) length(h, i, l) end }, h.line, h.n, h.x, h.y, h.z, h.low)
+		h.sim = Slang.new({ ground = E.ground or function() end, move = function(i, x, y, z) place(h, i, x, y, z) end, length = function(i, l) length(h, i, l) end }, h.fx, h.fy, h.far, h.n, h.x, h.y, h.z, h.low, math.random)
 		local x, y, z = at(t.ped)
 		local a, b, c = at(t.nozzle)
-		h.sim.tick(now, x, y, a, b, c)
+		h.sim.tick(now, x, y, a, b, c, t.home)
 		local function top(i) -- het punt recht boven de bal, ook als die gedraaid ligt
 			local u, v, w = at(h.ball[i])
 			local d, e, f = N("ENTITY::GET_OFFSET_FROM_ENTITY_GIVEN_WORLD_COORDS", "h,v3->v3", h.ball[i], u, v, w + UNDER)
@@ -167,7 +168,7 @@ function M.new(E)
 		end
 		local x, y = at(t.ped)
 		local a, b, c = at(t.nozzle)
-		h.sim.tick(now, x, y, a, b, c)
+		h.sim.tick(now, x, y, a, b, c, t.home)
 	end
 	local function sweep(now)
 		for i = #lost, 1, -1 do local b = result(lost[i]) if b ~= nil then table.remove(lost, i) if b then remove(b) end end end
