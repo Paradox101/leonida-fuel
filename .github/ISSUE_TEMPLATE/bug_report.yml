@@ -1,0 +1,51 @@
+name: Something doesn't work
+description: Report a problem with Leonida Fuel
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: Thanks for reporting! First check [the help in the README](https://github.com/Paradox101/leonida-fuel#readme) and try the [latest release](https://github.com/Paradox101/leonida-fuel/releases/latest).
+  - type: textarea
+    id: what
+    attributes:
+      label: What goes wrong?
+      description: What did you do, what happened, and what did you expect?
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version of Leonida Fuel
+      description: "`vise.log` shows it: look for `[Leonida Fuel] ... loaded`"
+      placeholder: 0.2.1
+    validations:
+      required: true
+  - type: input
+    id: port
+    attributes:
+      label: Which port do you play on, and which version?
+      placeholder: Tequila Native
+    validations:
+      required: true
+  - type: input
+    id: craft
+    attributes:
+      label: Which aircraft or boat?
+      placeholder: SuperVolito
+  - type: input
+    id: place
+    attributes:
+      label: Where on the map?
+      description: The name of the airfield, helipad or marina, or what is nearby
+      placeholder: Mariana County Airfield, next to the hangars
+  - type: textarea
+    id: log
+    attributes:
+      label: Lines from vise.log
+      description: "Paste the lines with `[Leonida Fuel]`, and any errors around them. Remove your Windows user name if it is in there."
+      render: text
+  - type: textarea
+    id: more
+    attributes:
+      label: Screenshots and other mods
+      description: Drag screenshots in here, and name other mods that change fuel, vehicles or boats
