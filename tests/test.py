@@ -6,7 +6,7 @@ src='local W={}\nlocal vise={}\nlocal MODS={}\nlocal cache={}\nlocal function re
 for p in glob.glob(X+'/lib/brandstof_*.luau'):
     k=os.path.basename(p)[:-5]
     if k!='brandstof_melding': src+=f'MODS["{k}"]=function()\n{rd(p)}\nend\n'
-src=src.replace('local WORK = 14','local WORK = 90') # hier 10 beelden per seconde, in het spel 60
+assert 'local WORK = 11 ' in src; src=src.replace('local WORK = 11 ','local WORK = 90 ') # hier 10 beelden per seconde, in het spel 60
 src+='MODS["brandstof_melding"]=function() return {new=function() return {show=function(s) W.said=s table.insert(W.all,s) end} end} end\n'
 J=D+"/../../yacht-life/scripts"
 if os.path.exists(J):
@@ -17,4 +17,8 @@ if os.path.exists(J):
 jacht='local JACHT=function(vise)\n'+rd(J+'/jacht_tanken.luau')+'\nend\n' if os.path.exists(J) else 'local JACHT=nil\n'
 src+=rd(D+'/test_wereld.luau')+'\nlocal function LAAD()\n cache={} '+rd(X+'/brandstof.luau').replace('-- The general settings,','if W.inst then W.inst(ALL, BOAT, AIR) end --',1)+'\nend\n'+jacht+rd(D+'/test_gevallen.luau')
 p=os.path.join(T,'brandstof_test.luau'); open(p,'w',encoding='utf8').write(src)
-r=subprocess.run([L,p],capture_output=True,text=True,timeout=100); print(r.stdout[-6000:],r.stderr[-3000:]); sys.exit(r.returncode)
+r=subprocess.run([L,p],capture_output=True,text=True,timeout=100); print(r.stdout[-6000:],r.stderr[-3000:])
+if r.returncode: sys.exit(r.returncode)
+p=os.path.join(T,'slang_test.luau'); open(p,'w',encoding='utf8').write('local Slang=(function()\n'+rd(X+'/lib/brandstof_slang.luau')+'\nend)()\n'+rd(D+'/slang.luau'))
+u=subprocess.run([sys.argv[1],p],capture_output=True,text=True,encoding='utf8'); print('\n'.join(l for l in (u.stdout+u.stderr).splitlines() if not l.startswith('PUNT')))
+if 'slang goed' not in u.stdout: sys.exit(1)

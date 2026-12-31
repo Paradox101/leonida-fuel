@@ -12,7 +12,7 @@
 
 ### 🚁 Helicopters and planes
 - **Fuel truck at airfields.** It finds its way around buildings and parked vehicles, with a trailer that swings through the bends. If it can't reach you, the ground crew brings a hose.
-- **A mechanic who does the work.** The driver gets out, walks to your aircraft with the nozzle, refuels it with pump sound and drives off again. A real hose lies on the ground behind them.
+- **A mechanic who does the work.** The driver gets out, walks to your aircraft with the nozzle, refuels it with pump sound and drives off again. A real hose unrolls from the reel on the trailer, and rolls up again afterwards. Big planes work too.
 - **Helipads and rooftops.** Land your helicopter and refuel on the spot.
 - **Fuel matters.** A full tank lasts about 30 minutes at cruise speed. Hovering, descending and idling use fuel too.
 
@@ -27,14 +27,16 @@
 
 ![The mechanic refuels a helicopter](images/mechanic-refueling.jpg)
 
-![Calling the fuel truck](images/fuel-truck-called.jpg)
+![The hose runs from the reel on the trailer to the helicopter](images/hose-from-the-reel.jpg)
+
+![Refueling a big plane, photo from an earlier version with another truck](images/jumbo-under-the-wing.jpg)
 
 ## Install
 
 **You need:** GTA VI story mode 1.0.2.1 and **VISE Luau**. Leonida Fuel does not work without VISE.
 
 1. **Back up your save** and close the game.
-2. **Download** `leonida-fuel-0.1.0.zip` from the [latest release](https://github.com/Paradox101/leonida-fuel/releases/latest) and unpack it.
+2. **Download** `leonida-fuel-0.2.0.zip` from the [latest release](https://github.com/Paradox101/leonida-fuel/releases/latest) and unpack it.
 3. **Find your VISE folder:** the one that contains `vise.log`. On Tequila Native that is the `native` folder, on other ports it is usually the folder of the program that runs the game. No `vise.log`? Start the game once with VISE installed.
 4. **Copy the `scripts` and `plugins` folders** from the `native` folder in the zip into your VISE folder. Choose to merge the folders if Windows asks.
 5. **Start story mode.** Land on a helipad or at an airfield with some fuel missing, and stand still. The refuel button appears at the bottom right.
@@ -53,7 +55,7 @@ Your VISE folder
    └─ lib
       ├─ brandstof_basis.luau
       ├─ brandstof_boot.luau
-      └─ ... (12 files that start with brandstof_)
+      └─ ... (13 files that start with brandstof_)
 ```
 
 **Other ports:** the mod only uses VISE, so it should work on every port that VISE supports. It has only been tested on Tequila Native. On a Linux build without Wine or Proton the hose does not work, the rest should.
@@ -63,7 +65,7 @@ Your VISE folder
 > [!IMPORTANT]
 > **Using Yacht Life: Extended?** Update it to [0.0.5 or newer](https://github.com/Paradox101/yacht-life-extended/releases/latest). Older versions keep their own refueling on, so you would get two buttons and could pay twice.
 
-**Update:** close the game and copy the new `scripts` and `plugins` folders over the old ones. This resets your settings in `brandstof.luau`, so note your changes first.
+**Update:** close the game and copy the new `scripts` and `plugins` folders over the old ones. Copy both: the hose only works when the scripts and the plugin are from the same version. This resets your settings in `brandstof.luau`, so note your changes first.
 
 **Remove:** delete `scripts\brandstof.luau`, the folder `scripts\brandstof_geluid`, all `brandstof_` files in `scripts\lib`, and `plugins\leonida-hose.asi`.
 
@@ -118,12 +120,12 @@ Open `scripts\brandstof.luau` with Notepad. Changes work as soon as you save the
 ## Not working?
 
 - **No button?** Stand completely still for a few seconds. With a nearly full tank there is no button either.
-- **Still nothing?** Look in `vise.log` for lines with `[Leonida Fuel]`. You should see `0.1.0 loaded`. If not, check that the files are in the folders shown above.
+- **Still nothing?** Look in `vise.log` for lines with `[Leonida Fuel]`. You should see `0.2.0 loaded`. If not, check that the files are in the folders shown above.
 - **No hose?** Check that `leonida-hose.asi` is in `plugins` and restart the game: plugins only load at the start.
 - **Fuel jumps up and down?** Another mod may be changing it too. Set `REAL_FUEL = false` in the settings.
 - **Found a bug?** [Open an issue](https://github.com/Paradox101/leonida-fuel/issues) and add the `[Leonida Fuel]` lines from the log.
 
-This is an early version, tested on one PC and mostly with a helicopter. The mechanic has been tested with helicopters, not yet with planes. Not every marina on the map is sure to have a pump.
+This is an early version, tested on one PC and mostly with a helicopter. Of the planes, the mechanic has only been tested with a few, including a very large one. Not every marina on the map is sure to have a pump.
 
 ## Credits
 

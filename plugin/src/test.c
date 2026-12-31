@@ -3,13 +3,13 @@
 #include <stdio.h>
 #include <string.h>
 #include "vise.h"
-static vise_event_fn fn; static int made, dropped, bad; static char last[64];
+static vise_event_fn fn; static int made, dropped, bad; static char last[64], touw[64];
 #define OK(c) do { if (!(c)) { printf("FOUT regel %d: %s\n", __LINE__, #c); bad++; } } while (0)
 static void VISE_CALL lg(void *c, vise_log_level_t l, vise_str_view_t m) { (void)c; (void)l; printf("  %.*s\n", (int)m.len, m.data); }
 static vise_status_t VISE_CALL res(void *c, vise_str_view_t n, uint64_t *h) { (void)c; *h = strstr(n.data, "CREATE") ? 1 : strstr(n.data, "DELETE") ? 2 : 3; return VISE_OK; }
 static vise_status_t VISE_CALL subs(void *c, vise_str_view_t n, vise_event_fn f, void *u, vise_handle_t *h) { (void)c; (void)n; (void)u; fn = f; h->id = 1; return VISE_OK; }
 static vise_status_t VISE_CALL uns(void *c, vise_handle_t h) { (void)c; (void)h; return VISE_OK; }
-static vise_status_t VISE_CALL emit(void *c, vise_str_view_t n, vise_str_view_t p, uint32_t f) { (void)c; (void)n; (void)f; sprintf(last, "%.*s", (int)p.len, p.data); return VISE_OK; }
+static vise_status_t VISE_CALL emit(void *c, vise_str_view_t n, vise_str_view_t p, uint32_t f) { (void)c; (void)f; sprintf(strstr(n.data, "touw") ? touw : last, "%.*s", (int)p.len, p.data); return VISE_OK; }
 static float F(const uint8_t *p) { float f; memcpy(&f, p, 4); return f; }
 static uint32_t U(const uint8_t *p) { uint32_t f; memcpy(&f, p, 4); return f; }
 static uint64_t Q(const uint8_t *p) { uint64_t f; memcpy(&f, p, 8); return f; }
@@ -35,13 +35,13 @@ int main(int n, char **v) {
 #define A "11111111111111110000000000000000"
 #define B "22222222222222220102030405060708"
     stuur("\"weg\""); OK(dropped == 0);
-    stuur("\"maak 3 " A " " B " -0.5 2 1 0 0.25 0 21.5\""); OK(made == 1 && !strcmp(last, "\"goed\""));
+    stuur("\"maak 3 " A " " B " -0.5 2 1 0 0.25 0 21.5\""); OK(made == 1 && !strcmp(last, "\"goed\"") && !strcmp(touw, "\"3 4d000000000000000500000000000000\""));
     stuur("\"maak 3 " A " " B " -0.5 2 1 0 0.25 0 21.5\""); OK(made == 2 && dropped == 1);
     stuur("\"maak 0 " A " " B " -0.5 2 1 0 0.25 0 21.5\""); OK(made == 3 && dropped == 1);
     stuur("\"weg 3\""); stuur("\"weg 3\""); stuur("\"weg 99\""); OK(dropped == 2);
     stuur("\"weg\""); stuur("\"weg\""); OK(dropped == 3);
     stuur("\"maak 1 eeeeeeeeeeeeeeee0000000000000000 " B " 0 0 0 0 0 0 10\""); OK(made == 3 && !strcmp(last, "\"mislukt\""));
-    stuur("\"maak 1 " A " " B " 0 0 0 0 0 0 900\""); stuur("\"maak 16 " A " " B " -0.5 2 1 0 0.25 0 21.5\""); stuur("\"maak 12 34\""); stuur("null"); stuur("\"maak 1 " A " " B "\""); OK(made == 3);
+    stuur("\"maak 1 " A " " B " 0 0 0 0 0 0 900\""); stuur("\"maak 40 " A " " B " -0.5 2 1 0 0.25 0 21.5\""); stuur("\"maak 12 34\""); stuur("null"); stuur("\"maak 1 " A " " B "\""); OK(made == 3);
     vise_plugin_shutdown_fn end = (vise_plugin_shutdown_fn)GetProcAddress(m, "vise_plugin_shutdown"); OK(end != NULL); if (end) end(&h);
     puts(bad ? "FOUTEN" : "plugin goed"); return bad;
 }

@@ -27,13 +27,13 @@ end)
 local function monteur(laad, soort, sec) W.mon = soort laad() W.at(-7245, 3100, 6) W.run(3) W.pushed(1) W.run(sec) end
 T("monteur: pistool in de hand, houding en geluid bij het toestel, daarna alles opgeruimd", function(laad)
 	monteur(laad, nil, 24) for _ = 1, 40 do if W.houding then break end W.run(1) end
-	assert(W.slang, "geen slang") local lang, stuks = 0, 0 for _, l in W.slang do lang += l stuks += 1 end print(string.format("   slang %.1f m in %d stukken, monteur op %.1f m", lang, stuks, W.ver_af)) assert(lang > 6 and lang < 25, lang) W.run(3) assert(W.slang[0] < 1.8, W.slang[0])
+	assert(W.slang, "geen slang") local lang, stuks = 0, 0 for _, l in W.slang do lang += l stuks += 1 end print(string.format("   slang %.1f m in %d stukken, monteur op %.1f m", lang, stuks, W.ver_af)) assert(lang > 6 and lang < 25, lang) W.run(3) assert(W.ballen() == stuks - 1, "ballen " .. W.ballen())
 	assert(W.houding) assert(W.pistool()) assert(W.ver_af < 2.6, W.ver_af) assert(W.geluid["brandstof_geluid/pomp.wav"] >= 1)
-	W.run(40) eq(W.slang, nil) eq(W.houding, false) eq(W.pistool(), nil) eq(W.geluid["brandstof_geluid/pak.wav"], 2) assert(W.has("Tank full")) W.run(140) eq(W.count(), 0)
+	W.run(40) eq(W.slang, nil) eq(W.ballen(), 0) eq(W.houding, false) eq(W.pistool(), nil) eq(W.geluid["brandstof_geluid/pak.wav"], 2) assert(W.has("Tank full")) W.run(140) eq(W.count(), 0)
 end)
-for _, soort in { "zit", "loop", "in", "geen", "laat" } do
+for _, soort in { "zit", "loop", "in", "geen", "laat", "oud" } do
 	T("monteur hapert (" .. soort .. "): toch getankt en opgeruimd", function(laad)
-		monteur(laad, soort, 120) assert(W.has("Tank full"), "niet vol") assert(W.money <= 4552 and W.money >= 4549, W.money) W.run(150) eq(W.count(), 0) eq(W.pistool(), nil)
+		monteur(laad, soort, 120) assert(W.has("Tank full"), "niet vol") assert(W.money <= 4552 and W.money >= 4549, W.money) W.run(150) eq(W.count(), 0) eq(W.pistool(), nil) eq(W.ballen(), 0) eq(W.slang, nil)
 	end)
 end
 T("wegvliegen terwijl de monteur loopt: hij stapt weer in, niets betaald behalve voorrijden", function(laad)
@@ -56,7 +56,7 @@ T("monteur bij een helikopter: altijd naast de romp en met zijn gezicht ernaarto
 	end end
 end)
 T("herladen met de monteur buiten: alles weg", function(laad)
-	monteur(laad, nil, 40) assert(W.slang) W.unload() eq(W.slang, nil) eq(W.count(), 0) eq(W.pistool(), nil)
+	monteur(laad, nil, 40) assert(W.slang) W.unload() eq(W.slang, nil) eq(W.ballen(), 0) eq(W.count(), 0) eq(W.pistool(), nil)
 end)
 -- Hoeken: een U-vormig gebouw om het toestel, open aan de oostkant (daar kijkt de speler niet heen in deze wereld).
 local function binnen(a, b, u, v, x1, y1, x2, y2) for s = 0, 1, 0.1 do local p, q = a + (u - a) * s, b + (v - b) * s if p >= x1 and p <= x2 and q >= y1 and q <= y2 then return true end end return false end
@@ -66,8 +66,22 @@ T("gebouwen in de weg: hij rijdt eromheen, raakt niets, en de kar scharniert", f
 	W.muur = function(a, b, u, v) for _, m in muren do if binnen(a, b, u, v, m[1], m[2], m[3], m[4]) then return true end end return false end
 	W.bezet = function(a, b) return a > X + 38 and a < X + 66 and b < Y - 44 and b > Y - 64 end -- een rij auto's in de zuidelijke doorgang
 	W.knik = 0 laad() W.at(X, Y, 6) W.run(3) W.press = true
-	for _ = 1, 700 do W.run(0.1) for _, e in W.ent do if e.model == "guardiantx2" or e.model == "trailerjetfuel" then for _, m in muren do assert(not (e.x > m[1] - 1 and e.x < m[3] + 1 and e.y > m[2] - 1 and e.y < m[4] + 1), string.format("%s in de muur op %.0f, %.0f", e.model, e.x - X, e.y - Y)) end end end end
+	for _ = 1, 700 do W.run(0.1) for _, e in W.ent do if e.model == "bison3800" or e.model == "trailerjetfuel" then for _, m in muren do assert(not (e.x > m[1] - 1 and e.x < m[3] + 1 and e.y > m[2] - 1 and e.y < m[4] + 1), string.format("%s in de muur op %.0f, %.0f", e.model, e.x - X, e.y - Y)) end end end end
 	assert(W.has("Fuel truck is here")) assert(W.knik > 0.3 and W.knik < 1.11, W.knik) W.run(150) eq(W.count(), 0)
+end)
+T("weg met een bocht door het gras: hij start op de weg en blijft erop tot vlak bij het toestel", function(laad)
+	local X, Y = -7245, 3100
+	-- Een weg langs het toestel naar het noorden, en dan naar het westen.
+	local function weg(a, b, m) return (math.abs(a - X - 24) < 7 + m and b > Y - 12 and b < Y + 67 + m) or (math.abs(b - Y - 60) < 7 + m and a < X + 31 + m and a > X - 150) end
+	W.weg = function(a, b) return weg(a, b, 0) end
+	laad() W.at(X, Y, 6) W.run(3) W.press = true
+	local op, naast = 0, 0
+	for _ = 1, 500 do W.run(0.1) for _, e in W.ent do if e.model == "bison3800" and not W.has("Fuel truck is here") and math.sqrt((e.x - X) ^ 2 + (e.y - Y) ^ 2) > 32 then if weg(e.x, e.y, 4) then op += 1 else naast += 1 end end end end
+	assert(W.has("Fuel truck is here")) print(string.format("   %d beelden op de weg, %d ernaast", op, naast)) assert(op > 30 and naast < op * 0.15, naast)
+end)
+T("rondjes draaien telt als vast: hij geeft het op", function(laad)
+	W.rond = true laad() W.at(-7245, 3100, 6) W.run(3) W.pushed(1) W.run(75) W.rond = nil
+	eq(W.count(), 0) assert(W.has("can't reach you")) assert(W.has("Tank full"))
 end)
 T("tanken met de wagen duurt 20 seconden, ook voor een kwart tank", function(laad)
 	local c = W.ent[W.craft] c.level = 45 laad() W.at(-7245, 3100, 6) W.run(3) W.pushed(1) local a, b for _ = 1, 900 do W.run(0.1) if not a and c.level > 45.05 then a = W.t end if W.has("Tank full") then b = W.t break end end
@@ -76,12 +90,30 @@ end)
 T("hoog toestel (midden 1,7 en 3 m boven de grond): de wagen komt gewoon", function(laad)
 	for _, z in { 6.7, 8 } do W.reset() laad() W.at(-7245, 3100, z) W.run(3) W.pushed(1) W.run(35) assert(W.has("Fuel truck is here"), "geen wagen op " .. z) end
 end)
+T("groot vliegtuig waarvan de romp als grond telt: de wagen komt gewoon", function(laad)
+	local X, Y, oud = -7245, 3100, W.ground
+	W.ground = function(a, b) local g = oud(a, b) return if g and math.abs(a - X) < 4 and math.abs(b - Y) < 12 then g + 4.7 else g end
+	laad() W.at(X, Y, 14.6) W.run(3) W.pushed(1) W.run(40) W.ground = oud assert(W.has("Fuel truck is here"))
+end)
+T("jumbo: de wagen komt tot vlak bij de romp, de monteur ernaast, en omdraaien doet hij pas buiten de vleugels", function(laad)
+	local X, Y = -7245, 3100
+	local c = W.ent[W.craft] c.model, c.cap, c.level = "plane", 500000, 300000 W.maat, W.romp, W.dicht = 36, 3.5, nil
+	laad() W.at(X, Y, 6) W.run(3) W.pushed(1)
+	for _ = 1, 700 do W.run(0.1) if W.houding then break end end
+	assert(W.has("Fuel truck is here")) assert(W.dicht > 8.5 and W.dicht < 10.5, W.dicht) assert(W.ver_af < 6, W.ver_af) print(string.format("   wagen op %.1f m, monteur op %.1f m", W.dicht, W.ver_af))
+	W.zicht = true local d, ver = W.dicht, false
+	for _ = 1, 1500 do W.run(0.1) for _, e in W.ent do if e.model == "bison3800" then
+		local r = math.sqrt((e.x - X) ^ 2 + (e.y - Y) ^ 2)
+		if e.go and W.has("Tank full") then assert(r > 40, "draait onder de vleugel, op " .. r) ver = true end
+	end end end
+	assert(ver, "nooit omgedraaid") assert(W.dicht >= d - 0.01, W.dicht) eq(W.count(), 0)
+end)
 T("tankwagen blijft altijd uit de buurt van het toestel", function(laad)
 	W.dicht = nil laad() W.at(-7245, 3100, 6) W.run(3) W.pushed(1) W.run(25) local d = W.dicht assert(d > 13 and d < 22, d) W.run(150) assert(W.dicht >= d - 0.01, W.dicht) eq(W.count(), 0)
 end)
 T("bezette startplek: hij kiest een andere", function(laad)
 	W.bezet = function(x) return x > -7245 end laad() W.at(-7245, 3100, 6) W.run(3) W.pushed(3)
-	for _, e in W.ent do if e.model == "guardiantx2" then assert(e.x <= -7244.9, e.x) end end eq(W.count() > 0, true)
+	for _, e in W.ent do if e.model == "bison3800" then assert(e.x <= -7244.9, e.x) end end eq(W.count() > 0, true)
 end)
 T("afgezegd terwijl het spel de truck nog maakt: er blijft niets staan", function(laad)
 	laad() W.at(-7245, 3100, 6) W.run(3) W.traag = true W.pushed(3) eq(W.count(), 1) W.at(-7000, 3100, 60) W.run(1) W.traag = false W.run(2) eq(W.count(), 0)
@@ -102,7 +134,7 @@ T("vast onderweg: slang en voorrijkosten terug", function(laad)
 end)
 T("muur aan drie kanten: hij komt van de vrije kant", function(laad)
 	W.muur = function(a, b, u, v) return u < -7244 or b > 3101 or v > 3101 end
-	laad() W.at(-7245, 3100, 6) W.run(3) W.pushed(3) for _, e in W.ent do if e.model == "guardiantx2" then assert(e.y < 3100 and e.x > -7245, e.x .. " " .. e.y) end end W.run(75) assert(W.has("Tank full")) assert(W.has("Fuel truck is here"))
+	laad() W.at(-7245, 3100, 6) W.run(3) W.pushed(3) for _, e in W.ent do if e.model == "bison3800" then assert(e.y < 3100 and e.x > -7245, e.x .. " " .. e.y) end end W.run(75) assert(W.has("Tank full")) assert(W.has("Fuel truck is here"))
 end)
 T("spel weigert de wagen", function(laad)
 	W.refuse = true laad() W.at(-7245, 3100, 6) W.run(3) W.pushed(1) W.run(30) W.refuse = nil assert(W.has("Tank full")) eq(W.count(), 0)
@@ -226,7 +258,7 @@ T("keuze op het vliegveld: vol, half, $100, $250; de wagen brengt precies dat", 
 	laad() W.at(-7245, 3100, 6) W.run(3) eq(W.prompt, "Call fuel truck ($450)") eq(W.keus, "Amount: full tank")
 	W.links = true W.run(0.3) eq(W.keus, "Amount: half tank") eq(W.prompt, "Call fuel truck ($150)")
 	W.links = true W.run(0.3) eq(W.keus, "Amount: $100") W.links = true W.run(0.3) eq(W.keus, "Amount: $250") W.links = true W.run(0.3) eq(W.keus, "Amount: full tank")
-	W.links = true W.run(0.3) W.links = true W.run(0.3) eq(W.prompt, "Call fuel truck ($150)") W.pushed(1) eq(W.keus, nil) W.run(50)
+	W.links = true W.run(0.3) W.links = true W.run(0.3) eq(W.prompt, "Call fuel truck ($150)") W.pushed(1) eq(W.keus, nil) W.run(60)
 	local c = W.ent[W.craft] assert(math.abs(c.level - 30) < 0.5, c.level) assert(W.money >= 4850 and W.money <= 4853, W.money) assert(W.has("Refueled to"))
 end)
 T("keuze bij de bootpomp: half", function(laad)

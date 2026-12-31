@@ -1,10 +1,11 @@
 /* leonida-hose: the fuel hose of Leonida Fuel. A script cannot build the record the game wants for a rope, so this does.
-   Event "leonida_slang2", payload a JSON string:
-     "maak <piece 0-15> <entity a> <entity b> <x y z on a> <x y z on b> <length>"   entities as 32 hex digits
+   Event "leonida_slang3", payload a JSON string:
+     "maak <piece 0-39> <entity a> <entity b> <x y z on a> <x y z on b> <length>"   entities as 32 hex digits
      "weg <piece>"                                                                  removes a piece
      "weg"                                                                          removes everything
-   Answer: "leonida_slang_stand" "goed" or "mislukt". No hooks, no files. */
-#define PIECES 16
+   Answer: "leonida_slang_touw" "<piece> <rope, 32 hex digits>", so that the script can change its length,
+   and "leonida_slang_stand" "goed" or "mislukt". No hooks, no files. */
+#define PIECES 40
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #include <stdio.h>
@@ -88,11 +89,10 @@ static void VISE_CALL ask(void *u, vise_str_view_t name, vise_str_view_t p) {
     if (!strncmp(s, "\"weg\"", 5)) { for (n = 0; n < PIECES; n++) gone(n); return; }
     if (sscanf(s, "\"weg %d", &n) == 1) { if (n >= 0 && n < PIECES) gone(n); return; }
     if (sscanf(s, "\"maak %d %32[0-9a-f] %32[0-9a-f] %f %f %f %f %f %f %f", &n, a, b, x, x + 1, x + 2, x + 3, x + 4, x + 5, x + 6) != 10 || n < 0 || n >= PIECES) return;
-    gone(n);
     static __declspec(align(16)) ends_t e; static __declspec(align(16)) rope_t r;
     memset(&e, 0, sizeof e); memset(&r, 0, sizeof r);
     if (strlen(a) != 32 || strlen(b) != 32 || !unhex(a, &e.end[0].entity) || !unhex(b, &e.end[1].entity)
-        || !(x[6] >= 0.1f && x[6] <= 60) || !exists(e.end[0].entity) || !exists(e.end[1].entity)) { say("[Leonida Fuel] hose: refused, wrong input"); answer(0); return; }
+        || !(x[6] >= 0.1f && x[6] <= 60) || !exists(e.end[0].entity) || !exists(e.end[1].entity)) { gone(n); say("[Leonida Fuel] hose: refused, wrong input"); answer(0); return; }
     e.count = 2; e.stride = sizeof(end_t);
     for (int i = 0; i < 2; i++) { memcpy(e.end[i].at, x + i * 3, 12); e.end[i].has_entity = e.end[i].has_offset = 1; }
     r.has_type = 1; r.type = 0xAE435F73u;
@@ -101,18 +101,28 @@ static void VISE_CALL ask(void *u, vise_str_view_t name, vise_str_view_t p) {
     r.has_colour = 1; r.colour[0] = r.colour[1] = r.colour[2] = 0.04f; r.colour[3] = 1;
     vise_native_ctx_v1 c = { 0 };
     c.arg_count = 1; c.args[0] = (uint64_t)&r;
+    handle old = ropes[n];  /* the new piece first, then the old one away: no gap in between */
+    ropes[n].lo = ropes[n].hi = 0;
     if (call(make, &c)) { ropes[n].lo = c.returns[0]; ropes[n].hi = c.returns[1]; }
-    int ok = ropes[n].lo || ropes[n].hi;
+    handle fresh = ropes[n];
+    ropes[n] = old; gone(n); ropes[n] = fresh;
+    int ok = fresh.lo || fresh.hi;
     if (told != ok + 1) { told = ok + 1; say(ok ? "[Leonida Fuel] hose: made" : "[Leonida Fuel] hose: the game refused it"); }
+    if (ok) {
+        char t[48]; int k = sprintf(t, "\"%d ", n); const uint8_t *q = (const uint8_t *)&fresh;
+        for (int i = 0; i < 16; i++) k += sprintf(t + k, "%02x", q[i]);
+        t[k++] = '"';
+        host->emit_event(host->ctx, SV("leonida_slang_touw"), (vise_str_view_t){ t, (size_t)k }, VISE_EVENT_EMIT_DEFERRED);
+    }
     answer(ok);
 }
 VISE_PLUGIN_ENTRY(const vise_host_api_v1 *api, vise_plugin_info_v1 *info) {
     if (!info || !vise_host_compatible(api)) return VISE_ERR_ABI_MISMATCH;
-    *info = (vise_plugin_info_v1){ sizeof(*info), VISE_ABI_MAJOR, VISE_ABI_MINOR, SV("leonida-hose"), SV("0.2.0"), SV("Paradox101") };
+    *info = (vise_plugin_info_v1){ sizeof(*info), VISE_ABI_MAJOR, VISE_ABI_MINOR, SV("leonida-hose"), SV("0.4.0"), SV("Paradox101") };
     host = api;
     if (host->resolve_native_name(host->ctx, SV("PHYSICS::_ROPE_CREATE"), &make) != VISE_OK
         || host->resolve_native_name(host->ctx, SV("PHYSICS::_ROPE_DELETE"), &drop) != VISE_OK
         || host->resolve_native_name(host->ctx, SV("ENTITY::DOES_ENTITY_EXIST"), &there) != VISE_OK) return VISE_ERR_UNAVAILABLE;
-    return host->subscribe_event(host->ctx, SV("leonida_slang2"), ask, NULL, &sub);
+    return host->subscribe_event(host->ctx, SV("leonida_slang3"), ask, NULL, &sub);
 }
 VISE_PLUGIN_SHUTDOWN(const vise_host_api_v1 *api) { if (vise_handle_valid(sub)) api->unsubscribe_event(api->ctx, sub); sub.id = 0; }

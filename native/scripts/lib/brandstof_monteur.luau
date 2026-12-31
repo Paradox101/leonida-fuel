@@ -1,14 +1,18 @@
 --!nonstrict
 -- De monteur van de tankwagen: stapt uit, pakt het pistool, loopt naar het toestel, tankt, en stapt weer in.
 -- Lukt een stap niet, dan gaat het tanken gewoon door en wordt hij in de wagen gezet.
+local Slang = require("brandstof_slang")
 local M = {}
 local NONE = string.rep("\0", 16)
 local NOZZLE = "prop_am_gaspump_handle_01a"
 local DICT, CLIP = "scripted@businesses@shop@gas_refuel@jason", "idle_sedan_r_jason" -- tankhouding uit het spel
 local SOUND = "brandstof_geluid/"
 local LONG = 8 -- seconden van pomp.wav
-local HOSE = { trailer = { -0.9, 1.5, 0.9 }, truck = { -1, -2.6, 0.6 } } -- waar de slang vastzit: rechts, vooruit, omhoog
-local GRIP = { -1.9, -4.6 } -- naast de kar, vanaf het midden van de wagen: rechts, vooruit
+local HOSE = { trailer = { -0.4, -2.04, 0.72 }, truck = { -1.2, -2.9, 0.1 } } -- waar de slang vastzit: rechts, vooruit, omhoog; bij de kar is dat de rode haspel achterop
+local FIRST = { trailer = { -1.7, -2.04 }, truck = { -2, -3.4 } } -- waar de slang bij de haspel de grond raakt
+local BALL = "prop_am_golf_ball_01a" -- de touwen zitten vast aan golfballen die onder de grond zitten
+local UNDER = 0.3 -- zo diep zit de bal onder het punt
+local GRIP = { trailer = { -1.9, -1.5 }, truck = { -1.9, -4.6 } } -- waar hij de slang pakt, naast de haspel: rechts, vooruit
 
 -- Waar hij bij het toestel gaat staan: net buiten de romp, aan de kant van de wagen.
 -- hx, hy: halve breedte en lengte; heading: van het toestel; ux, uy: van het toestel naar de wagen.
@@ -59,79 +63,114 @@ function M.new(E)
 			if alive(h) then return h end
 		end
 	end
-	-- De slang is een touw van het spel; dat kan alleen de plugin leonida-hose maken. Zonder plugin gebeurt er niets.
+	-- De slang bestaat uit touwen van het spel; die kan alleen de plugin leonida-hose maken. Zonder plugin gebeurt er niets.
 	local function hex(h) return (string.gsub(h, ".", function(c) return string.format("%02x", string.byte(c)) end)) end
-	local function send(s) vise.events.emit("leonida_slang2", s) end
-	local function unhose() if t and t.hose then t.hose = nil send("weg") end end
-	-- Een stuk slang tussen twee plekken op de kar (die staat stil, dus dat zijn vaste plekken op de grond), of tot het pistool.
-	local function piece(n, a, b, long)
-		local h = t.hose
-		if b then send(string.format("maak %d %s %s %.3f %.3f %.3f %.3f %.3f %.3f %.2f", n, h.id, h.id, a[4], a[5], a[6], b[4], b[5], b[6], long))
-		else send(string.format("maak %d %s %s %.3f %.3f %.3f 0 0 0 %.2f", n, h.id, hex(t.nozzle), a[4], a[5], a[6], long)) end
+	local function send(s) vise.events.emit("leonida_slang3", s) end
+	local function remove(h) if alive(h) then N("OBJECT::DELETE_OBJECT", "buf->", buffer.fromstring(h)) end end
+	local function result(req)
+		local state, h = N("VISE::_CREATE_RESULT", "u32->i32,h", req)
+		if state == 1 then return nil end
+		N("VISE::_CREATE_RELEASE", "u32->b", req)
+		return if state == 2 and E.valid(h) then h else false
 	end
-	local function spot(x, y, z)
-		local g = (E.ground and E.ground(x, y, z) or z - 1) + 0.05
-		local a, b, c = N("ENTITY::GET_OFFSET_FROM_ENTITY_GIVEN_WORLD_COORDS", "h,v3->v3", t.hose.on, x, y, g)
-		return { x, y, g, a, b, c }
-	end
-	local function flat(p, x, y) return math.sqrt((x - p[1]) ^ 2 + (y - p[2]) ^ 2) end
-	local function hand(long)
-		local p = t.hose[#t.hose]
-		piece(0, p, nil, long or 1.6)
-	end
-	-- Begin: van de kar schuin naar de grond bij zijn voeten.
-	local function hose()
-		local kar = alive(t.trailer)
-		local on, p = if kar then t.trailer else t.truck, if kar then HOSE.trailer else HOSE.truck
-		t.hose = { on = on, id = hex(on) }
-		local x, y, z = N("ENTITY::GET_OFFSET_FROM_ENTITY_IN_WORLD_COORDS", "h,v3->v3", on, p[1], p[2], p[3])
-		local a, b, c = at(t.ped)
-		local start, foot = { x, y, z, p[1], p[2], p[3] }, spot(a, b, c)
-		table.insert(t.hose, start) table.insert(t.hose, foot)
-		piece(1, start, foot, math.sqrt(flat(start, a, b) ^ 2 + (z - foot[3]) ^ 2) * 1.03)
-		hand()
-	end
-	-- Elk beeld als hij loopt: de slang ligt plat achter hem en gaat pas vlak bij hem omhoog. Terug rolt hij hem op.
-	local function lay(home)
-		local h = t.hose
+	local wrong = false -- de plugin is er niet, of te oud
+	local lost = {} -- aangevraagde ballen die niet meer nodig zijn
+	local function unhose()
+		local h = t and t.hose
 		if not h then return end
-		local x, y, z = at(t.ped)
-		local n = #h
-		local p = h[n]
-		local d = flat(p, x, y)
-		if home then
-			if n > 2 and (d < 0.3 or flat(h[n - 1], x, y) < 0.9) then
-				h[n] = nil
-				send("weg " .. (n - 1))
-				hand()
-			elseif n > 2 and flat(h[n - 1], x, y) < flat(h[n - 1], p[1], p[2]) - 0.4 then
-				local q = h[n - 1]
-				local e = flat(q, x, y)
-				h[n] = spot(x + (q[1] - x) / e * 0.4, y + (q[2] - y) / e * 0.4, z)
-				piece(n - 1, q, h[n], math.max(0.1, flat(q, h[n][1], h[n][2])))
-				hand()
-			end
-			return
-		end
-		if d < 1.1 then return end
-		local new = spot(p[1] + (x - p[1]) / d * (d - 0.4), p[2] + (y - p[2]) / d * (d - 0.4), z)
-		-- Rechtdoor: het laatste stuk langer maken. In een bocht of na 4 meter: een nieuw stuk.
-		local q = h[n - 1]
-		local e, f = flat(q, p[1], p[2]), flat(q, new[1], new[2])
-		if n > 2 and f < 4 and e > 0.05 and ((p[1] - q[1]) * (new[1] - q[1]) + (p[2] - q[2]) * (new[2] - q[2])) / (e * f) > 0.985 then h[n] = new
-		elseif n < 15 then n += 1 h[n] = new else return end
-		piece(n - 1, h[n - 1], new, flat(h[n - 1], new[1], new[2]))
-		hand()
+		t.hose = nil
+		if h.made then send("weg") end
+		for _, b in h.ball do remove(b) end
+		for _, req in h.req do table.insert(lost, req) end
 	end
-	-- Hij staat stil: het laatste stuk zonder speling.
-	local function snug()
+	-- Weigert het spel een stuk, dan helemaal geen slang.
+	vise.events.on("leonida_slang_stand", function(d) if d == "mislukt" and t and t.hose and t.hose.made then E.log("mechanic: the game refused the hose") unhose() end end)
+	vise.events.on("leonida_slang_touw", function(d)
+		local h = t and t.hose
+		local k, s = string.match(tostring(d), "^(%d+) (%x+)$")
+		if not h or not k or #s ~= 32 then return end
+		h.rope[tonumber(k)] = string.gsub(s, "%x%x", function(q) return string.char(tonumber(q, 16)) end)
+	end)
+	local request = buffer.create(0x40) -- "zet de lengte nu op precies zoveel meter"; stand 3 op 0x20 rolt juist door tot het touw meters te lang is
+	buffer.writeu8(request, 0x04, 1) buffer.writeu8(request, 0x10, 2) buffer.writeu8(request, 0x20, 1)
+	local function length(h, i, l)
+		h.long[i] = l
+		if not h.rope[i] then return end
+		buffer.writef32(request, 0, l)
+		N("PHYSICS::_ROPE_SET_LENGTH", "h,buf,i32->", h.rope[i], request, 0)
+	end
+	local function place(h, i, x, y, z) N("ENTITY::SET_ENTITY_COORDS", "h,v3,b,b,b,b->", h.ball[i], x, y, z - UNDER, false, false, false, false) end
+	-- Al bij het uitstappen: de lijn uitrekenen en de ballen aanvragen. Dan is alles klaar als hij het pistool pakt.
+	local function prepare(now)
+		if wrong then return end
+		local kar = alive(t.trailer)
+		local on, p, f, k = if kar then t.trailer else t.truck, if kar then HOSE.trailer else HOSE.truck, if kar then FIRST.trailer else FIRST.truck, if kar then GRIP.trailer else GRIP.truck
+		local function spot(a, b, c) return N("ENTITY::GET_OFFSET_FROM_ENTITY_IN_WORLD_COORDS", "h,v3->v3", on, a, b, c) end
+		local x, y, z = spot(p[1], p[2], p[3])
+		local fx, fy = spot(f[1], f[2], 0)
+		local points = { { fx, fy } }
+		if kar then local gx, gy = spot(k[1], k[2], 0) table.insert(points, { gx, gy }) end
+		if t.stand.via then table.insert(points, t.stand.via) end
+		table.insert(points, t.stand)
+		local ground = E.ground or function() end
+		local line = Slang.line(points, math.random)
+		local n = Slang.pieces(line)
+		local low = ground(fx, fy, z + 0.5) or z - 1.2
+		local h = { on = on, p = p, line = line, n = n, x = x, y = y, z = z, low = low, req = {}, ball = {}, rope = {}, long = {}, since = now }
+		for i = 0, n do
+			local id = N("VISE::_CREATE_OBJECT_TRACKED", "u64,v3,b->u32", vise.mm3_64(BALL), fx, fy, low - UNDER, true)
+			if type(id) ~= "number" or id == 0 then E.log("mechanic: no hose, the game made no anchors") for _, r in h.req do table.insert(lost, r) end return end
+			h.req[i] = id
+		end
+		t.hose = h
+	end
+	local function gather(now)
 		local h = t.hose
-		if not h or not alive(t.nozzle) then return end
-		local p = h[#h]
-		local x, y, z = at(t.nozzle)
-		hand(math.min(2.5, math.sqrt(flat(p, x, y) ^ 2 + (z - p[3]) ^ 2) + 0.12))
+		if not h or h.made then return end
+		for i, req in h.req do
+			local b = result(req)
+			if b ~= nil then
+				h.req[i] = nil
+				if not b then E.log("mechanic: no hose, an anchor is missing") unhose() return end
+				h.ball[i] = b
+				N("ENTITY::SET_ENTITY_AS_MISSION_ENTITY", "h,b,b->", b, true, true)
+				N("ENTITY::SET_ENTITY_COLLISION", "h,b,b,b->", b, false, false, false)
+				N("ENTITY::FREEZE_ENTITY_POSITION", "h,b->", b, true)
+			end
+		end
+		if next(h.req) or not alive(t.nozzle) then return end
+		h.made = now
+		h.sim = Slang.new({ ground = E.ground or function() end, move = function(i, x, y, z) place(h, i, x, y, z) end, length = function(i, l) length(h, i, l) end }, h.line, h.n, h.x, h.y, h.z, h.low)
+		local x, y, z = at(t.ped)
+		local a, b, c = at(t.nozzle)
+		h.sim.tick(now, x, y, a, b, c)
+		local function top(i) -- het punt recht boven de bal, ook als die gedraaid ligt
+			local u, v, w = at(h.ball[i])
+			local d, e, f = N("ENTITY::GET_OFFSET_FROM_ENTITY_GIVEN_WORLD_COORDS", "h,v3->v3", h.ball[i], u, v, w + UNDER)
+			return { d, e, f }
+		end
+		for i = 0, h.n + 1 do
+			local from, to = if i == 0 then hex(h.on) else hex(h.ball[i - 1]), if i > h.n then hex(t.nozzle) else hex(h.ball[i])
+			local o, q = if i == 0 then h.p else top(i - 1), if i > h.n then { 0, 0, 0 } else top(i)
+			send(string.format("maak %d %s %s %.3f %.3f %.3f %.3f %.3f %.3f %.2f", i, from, to, o[1], o[2], o[3], q[1], q[2], q[3], math.max(0.1, h.long[i])))
+		end
+	end
+	-- Elk beeld: de slang volgt hem, heen en terug.
+	local function lay(now)
+		local h = t.hose
+		if not h or not h.sim or not alive(t.nozzle) then return end
+		if not h.known then
+			local all = true
+			for i = 0, h.n + 1 do if not h.rope[i] then all = false end end
+			if all then h.known = true for i, l in h.long do length(h, i, l) end
+			elseif now - h.made > 2 then wrong = true E.log("mechanic: no hose, leonida-hose.asi is missing or too old") unhose() return end
+		end
+		local x, y = at(t.ped)
+		local a, b, c = at(t.nozzle)
+		h.sim.tick(now, x, y, a, b, c)
 	end
 	local function sweep(now)
+		for i = #lost, 1, -1 do local b = result(lost[i]) if b ~= nil then table.remove(lost, i) if b then remove(b) end end end
 		for i = #late, 1, -1 do
 			local l = late[i]
 			local h = find(l, 0.6)
@@ -164,7 +203,11 @@ function M.new(E)
 		buffer.writef32(b, 0x50, -1)
 		N("TASK::PLAY_ENTITY_SCRIPTED_ANIM", "h,buf->", t.ped, b)
 	end
-	local function beside() return N("ENTITY::GET_OFFSET_FROM_ENTITY_IN_WORLD_COORDS", "h,v3->v3", t.truck, GRIP[1], GRIP[2], 0) end
+	local function beside() 
+		local kar = alive(t.trailer)
+		local p = if kar then GRIP.trailer else GRIP.truck
+		return N("ENTITY::GET_OFFSET_FROM_ENTITY_IN_WORLD_COORDS", "h,v3->v3", if kar then t.trailer else t.truck, p[1], p[2], 0)
+	end
 	local function tidy(now)
 		quiet()
 		unhose() -- altijd voor het pistool en de kar weggaan
@@ -173,13 +216,14 @@ function M.new(E)
 		t.asked = nil
 	end
 	function S.busy() return t ~= nil end
-	function S.walking() return t ~= nil and (t.phase == "walk" or t.phase == "return") end
+	function S.walking() return t ~= nil and (t.phase == "walk" or t.phase == "return" or (t.phase == "fill" and t.hose ~= nil and (not t.hose.sim or t.hose.sim.awake))) end
 	-- stand: x, y, z waar hij tankt; hd: waar hij dan heen kijkt
 	function S.start(ped, truck, trailer, stand, hd, now)
 		t = { ped = ped, truck = truck, trailer = trailer, stand = stand, hd = hd, posed = false }
 		to("out", now)
 		N("ENTITY::SET_ENTITY_INVINCIBLE", "h,b->", ped, true) -- een draaiende rotor
 		if N("STREAMING::DOES_ANIM_DICT_EXIST", "u32->b", dict) == true then N("STREAMING::REQUEST_ANIM_DICT", "u32->", dict) t.dict = true end
+		if E.hose ~= false then prepare(now) end
 		N("TASK::TASK_LEAVE_VEHICLE", "h,h,i32,h,u64,i32->", ped, truck, 0, NONE, 0, 0)
 	end
 	local function seat(now, why)
@@ -211,10 +255,11 @@ function M.new(E)
 	end
 	-- "ready" een keer als hij bij het toestel staat (of het niet lukt), "seated" als hij weer in de wagen zit, "lost" als hij weg is.
 	function S.tick(now)
-		if #late > 0 then sweep(now) end
+		if #late + #lost > 0 then sweep(now) end
 		if not t then return end
 		if not alive(t.ped) or not alive(t.truck) then S.clear(now) return "lost" end
 		local since = now - t.at
+		gather(now)
 		-- Het pistool komt een moment na de aanvraag.
 		if t.asked and not t.nozzle then
 			local h = find(t.asked, 0.6)
@@ -224,7 +269,6 @@ function M.new(E)
 				local bone = N("ENTITY::GET_ENTITY_BONE_INDEX_BY_NAME", "h,u32->i32", t.ped, vise.joaat("PH_R_Hand"))
 				N("ENTITY::ATTACH_ENTITY_TO_ENTITY", "h,h,i32,v3,v3,b,b,b,b,i32->", h, t.ped, bone, 0, 0, 0, 0, 0, 0, false, false, false, false, 2)
 				E.log("mechanic: nozzle in hand, bone " .. tostring(bone))
-				if E.hose ~= false then hose() end
 			end
 		end
 		if t.phase == "out" then
@@ -232,26 +276,29 @@ function M.new(E)
 				walk(beside()) to("grip", now)
 			elseif since > 6 then E.log("mechanic: stays in the truck") to("wait", now) return "ready" end
 		elseif t.phase == "grip" then
-			if there(1.3) or since > 9 then
+			if there(0.9) or (since > 2.5 and halted(now)) or since > 16 then
 				local x, y, z = at(t.ped)
 				t.asked = { x, y, z + 0.3, till = 0 }
 				if N("VISE::_CREATE_OBJECT", "u64,v3,b->i32", model, x, y, z + 0.3, false) == 0 then t.asked = nil end
 				play("pak") to("take", now)
 			end
 		elseif t.phase == "take" then
-			if (t.nozzle and since > 0.8) or since > 3 then
+			lay(now)
+			-- Even wachten tot de slang er is; een nieuw touw verschijnt langzaam.
+			local h = t.hose
+			if (t.nozzle and since > 0.8 and (not h or (h.made and now - h.made > 0.8))) or since > 4 then
 				if not t.nozzle then E.log("mechanic: no nozzle") end
 				t.via = t.stand.via
 				local p = t.via or t.stand
 				walk(p[1], p[2], t.stand[3]) to("walk", now)
 			end
 		elseif t.phase == "walk" then
-			lay(false)
+			lay(now)
 			if t.via then
-				if not there(1.2) and not (since > 2.5 and halted(now)) and since < 15 then return end
+				if not there(1.2) and not (since > 2.5 and halted(now)) and since < 22 then return end
 				t.via, t.sx = nil, nil
 				walk(t.stand[1], t.stand[2], t.stand[3])
-			elseif there(0.45) or (since > 2.5 and halted(now)) or since > 22 then
+			elseif there(0.45) or (since > 2.5 and halted(now)) or since > 30 then
 				local x, y = at(t.ped)
 				E.log(string.format("mechanic: at the aircraft after %.0f s, %.1f m off", since, math.sqrt((x - t.to[1]) ^ 2 + (y - t.to[2]) ^ 2)))
 				N("TASK::TASK_ACHIEVE_HEADING", "h,f32,i32->", t.ped, t.hd, 1200)
@@ -260,20 +307,20 @@ function M.new(E)
 			end
 		elseif t.phase == "fill" then
 			if since > 1.3 then pose(true) end
-			if since > 1.8 and not t.snug then t.snug = true snug() end
+			lay(now)
 			if sound then pcall(ears) end
 			if now >= (t.again or 0) then t.hum, t.again = play("pomp"), now + LONG - 0.35 end
 		elseif t.phase == "return" then
-			lay(true)
-			if t.via and (there(1.2) or since > 6) then t.via = nil walk(beside()) return end
+			lay(now)
+			if t.via and (there(1.2) or since > 10) then t.via = nil walk(beside()) return end
 			if t.via then return end
-			if there(1.4) or since > 22 then play("pak") tidy(now) to("enter", now) end
+			if there(1.4) or since > 30 then play("pak") tidy(now) to("enter", now) end
 		elseif t.phase == "enter" then
 			if t.asked then tidy(now) end
 			if not t.told then t.told = true N("TASK::TASK_ENTER_VEHICLE", "h,h,i32,i32,f32,i32->", t.ped, t.truck, 20000, -1, 1, 0) end
 			if since > 1 and N("VEHICLE::GET_PED_IN_VEHICLE_SEAT", "h,i32->h", t.truck, -1) == t.ped then
 				if not t.sat then t.sat = now elseif now - t.sat > 1 then E.log("mechanic: back in the truck") return seat(now) end
-			elseif since > 14 then return seat(now, "took too long") end
+			elseif since > 22 then return seat(now, "took too long") end
 		end
 	end
 	return S

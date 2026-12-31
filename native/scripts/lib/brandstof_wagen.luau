@@ -5,7 +5,8 @@ local Crew, Route = require("brandstof_monteur"), require("brandstof_route")
 local AWAY_FLAGS = 0x36
 local BACK = 5 -- m/s achteruit bij het wegrijden
 local TURN = 24 -- zoveel meter verder van het toestel draait hij om
-local HOOK, ARM = 3.9, 3.3 -- midden van de truck tot de trekhaak, en trekhaak tot het midden van de kar
+local HOOK, ARM = 3.5, 2.5 -- midden van de truck tot de kogel van de trekhaak, en koppeling tot het midden van de kar (gemeten 2026-12-31)
+local BALL = 0xA90AD950 -- "Ball Tow Hitch" van de Bison 3800; de Guardian heeft geen trekhaak
 local HITCH = HOOK + ARM
 local BEND = 1.1 -- verder knikt de kar niet
 local FAST, SLOW = 8, 5 -- m/s: lange stukken, en bochten en het laatste stuk
@@ -69,6 +70,7 @@ function W.new(E)
 	-- doel: x, y, z van het toestel; stop: hoe ver ervandaan; q: de weg uit brandstof_route
 	function S.call(goal, q, now)
 		if t then S.clear() end
+		goal.out = goal.out or goal.stop -- zo ver moet hij weg zijn voor hij omdraait
 		t = { goal = goal, q = q, phase = "load", at = now, look = 0, loaded = true, tries = 0 }
 		for _, m in MODELS do N("STREAMING::REQUEST_MODEL", "u64->", E.models[m]) end
 		E.log(string.format("fuel truck: called, from %.0f m", q.d))
@@ -77,6 +79,10 @@ function W.new(E)
 		if not t or t.phase == "leave" or t.phase == "pack" then return end
 		if not alive(t.truck) or not alive(t.driver) then S.clear() return end
 		if crew.busy() then crew.back(now) phase("pack", now) return end
+		if t.phase == "drive" then
+			local x, y = N("ENTITY::GET_ENTITY_COORDS", "h,b->v3", t.truck, true)
+			E.log(string.format("fuel truck: called off after %.0f s, at %.0f, %.0f, point %d of %d", now - t.at, x, y, t.at_point, #t.q.path))
+		end
 		-- Zijn neus wijst naar het toestel: eerst een stuk achteruit, daar omdraaien, en over dezelfde vrije route weg.
 		hold(false)
 		phase("leave", now)
@@ -114,10 +120,12 @@ function W.new(E)
 		if p then
 			local d = math.sqrt((p[1] - x) ^ 2 + (p[2] - y) ^ 2)
 			t.ax, t.ay = p[1], p[2]
+			t.best, t.gain = nil, nil
 			go(p[1], p[2], if d > 25 then FAST else SLOW, 4.0)
 			t.quick = d > 25
 		else
 			t.ax, t.ay = g.x + q.ux * (g.stop - 4), g.y + q.uy * (g.stop - 4) -- de chauffeur stopt zelf iets te vroeg; op g.stop wordt hij vastgezet
+			t.best, t.gain = nil, nil
 			go(t.ax, t.ay, SLOW, 1.0)
 			t.quick = false
 		end
@@ -152,6 +160,7 @@ function W.new(E)
 			if h then
 				t.truck = h
 				N("VEHICLE::SET_VEHICLE_ON_GROUND_PROPERLY", "h,b,i32,b->b", h, true, 0, true)
+				N("VEHICLE::_ADD_MOD_ITEM_TO_VEHICLE", "h,u32,b->", h, BALL, false)
 				phase("trailer", now)
 			end
 		elseif t.phase == "trailer" then
@@ -182,7 +191,9 @@ function W.new(E)
 				phase("drive", now)
 				t.moved, t.at_point = now, 2
 				drive(q.x, q.y)
-				E.log("fuel truck: on the way" .. (if t.trailer then " with trailer" else ""))
+				local way = {}
+				for _, p in q.path do table.insert(way, string.format("%.0f,%.0f%s", p[1], p[2], if p[6] then "" else " (no road)")) end
+				E.log("fuel truck: on the way" .. (if t.trailer then " with trailer" else "") .. ": " .. table.concat(way, "  "))
 			end
 		elseif t.phase == "drive" then
 			if not alive(t.truck) or not alive(t.driver) then return fail("lost on the way") end
@@ -190,7 +201,9 @@ function W.new(E)
 			local left = math.sqrt((x - t.ax) ^ 2 + (y - t.ay) ^ 2)
 			local near = math.sqrt((x - g.x) ^ 2 + (y - g.y) ^ 2)
 			if not t.px or math.sqrt((x - t.px) ^ 2 + (y - t.py) ^ 2) > 2 then t.rolled = t.px ~= nil t.px, t.py, t.moved = x, y, now end
-			local stuck = now - t.moved > 6
+			-- Rondjes draaien of met slippende wielen tegen iets aan is ook vastzitten.
+			if not t.best or left < t.best - 1 then t.best, t.gain = left, now end
+			local stuck = now - t.moved > 6 or now - t.gain > 9
 			if near < g.stop + 12 then t.look = now end -- vlakbij elk beeld kijken, dan stopt hij precies
 			local final = q.path[t.at_point] == nil
 			if (final and left < 2) or near <= g.stop or (stuck and near < g.stop + 9) then
@@ -215,7 +228,7 @@ function W.new(E)
 				if t.tries > 3 or not t.rolled then return fail(string.format("stuck %.0f m away", near)) end
 				-- Even achteruit en opnieuw; de tweede keer slaat hij het punt over waar hij niet bij kan.
 				if t.tries > 1 and not final then t.at_point += 1 end
-				t.moved, t.reverse = now, now + 2
+				t.moved, t.gain, t.reverse = now, now, now + 2
 			end
 			if now - t.at > 100 then return fail(string.format("took too long, %.0f m away", near)) end
 		elseif t.phase == "there" then
@@ -232,7 +245,7 @@ function W.new(E)
 			local px, py = E.player()
 			local d = math.sqrt((x - px) ^ 2 + (y - py) ^ 2)
 			local near = math.sqrt((x - g.x) ^ 2 + (y - g.y) ^ 2)
-			if t.step == "back" and (near >= g.stop + math.min(TURN, q.back) or now - t.at > 9) then
+			if t.step == "back" and (near >= g.out + math.min(TURN, q.back) or now - t.at > 9 + (g.out - g.stop) / BACK) then
 				-- Dezelfde weg terug, vanaf het eerste punt dat achter hem ligt.
 				t.step, t.at_point = "turn", #q.path
 				while t.at_point > 1 and math.sqrt((q.path[t.at_point][1] - x) ^ 2 + (q.path[t.at_point][2] - y) ^ 2) < 14 do t.at_point -= 1 end
@@ -240,7 +253,7 @@ function W.new(E)
 				drive(x, y)
 			elseif t.step == "turn" then
 				local left = math.sqrt((x - t.ax) ^ 2 + (y - t.ay) ^ 2)
-				if (left < 8 and t.at_point <= 1) or near < g.stop + 3 or now - t.at > 70 then
+				if (left < 8 and t.at_point <= 1) or near < g.out + 3 or now - t.at > 70 then
 					t.step = "parked" -- eind van de weg, of bij het draaien te dichtbij: stilstaan tot je niet kijkt
 					hold(true)
 				elseif left < 8 then t.at_point -= 1 drive(x, y) end

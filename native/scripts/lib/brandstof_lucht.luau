@@ -40,12 +40,14 @@ end
 local bank = B.bank
 local function ground(x, y, z) return B.ground(x, y, z + 1.5) end
 local function wet(x, y, g) local w = B.water(x, y, g + 2) return w ~= nil and math.abs(w - g) < 6 and w > g end
-local hit, point, side, thing = buffer.create(32), buffer.create(32), buffer.create(32), buffer.create(32)
+local hit, point, side_, thing = buffer.create(32), buffer.create(32), buffer.create(32), buffer.create(32)
 local ghost -- het eigen toestel telt niet als obstakel
 local function clear(a, b, c, u, v, w)
 	local ray = N("SHAPETEST::START_EXPENSIVE_SYNCHRONOUS_SHAPE_TEST_LOS_PROBE", "v3,v3,i32,h,i32->i32", a, b, c, u, v, w, -1, ghost, 4)
-	return N("SHAPETEST::GET_SHAPE_TEST_RESULT", "i32,buf,buf,buf,buf,b->u32", ray, hit, point, side, thing, false) == 2 and buffer.readi32(hit, 0) == 0
+	return N("SHAPETEST::GET_SHAPE_TEST_RESULT", "i32,buf,buf,buf,buf,b->u32", ray, hit, point, side_, thing, false) == 2 and buffer.readi32(hit, 0) == 0
 end
+-- Ook zandwegen, taxibanen en de landingsbaan; IS_POINT_ON_ROAD kent die niet (gezien op Southpoint, 2026-12-31).
+local function road(x, y, z) return N("PATH::_IS_POINT_NEAR_ROAD", "v3,b->b", x, y, z, false) == true end
 -- Geen auto op de startplek. De straal ziet auto's op die afstand niet altijd.
 local function free(a, b, c, r)
 	local set = N("ITEMSETS::CREATE_ITEMSET", "b->i32", true)
@@ -53,6 +55,38 @@ local function free(a, b, c, r)
 	local n = N("ITEMSETS::GET_ITEMSET_SIZE", "i32->i32", set)
 	N("ITEMSETS::DESTROY_ITEMSET", "i32->", set)
 	return n == 0
+end
+-- Hoe ver van het midden een rechte lijn van buiten naar het toestel iets raakt; tweede waarde: is dat het toestel zelf?
+local NOTHING = string.rep("\0", 16)
+local function touch(h, x, y, z, ux, uy, side, far, near)
+	local ox, oy = uy * side, -ux * side
+	local ray = N("SHAPETEST::START_EXPENSIVE_SYNCHRONOUS_SHAPE_TEST_LOS_PROBE", "v3,v3,i32,h,i32->i32", x + ox + ux * far, y + oy + uy * far, z, x + ox + ux * near, y + oy + uy * near, z, -1, NOTHING, 4)
+	if N("SHAPETEST::GET_SHAPE_TEST_RESULT", "i32,buf,buf,buf,buf,b->u32", ray, hit, point, side_, thing, false) ~= 2 or buffer.readi32(hit, 0) == 0 then return nil end
+	local d = (buffer.readf32(point, 0) - x - ox) * ux + (buffer.readf32(point, 4) - y - oy) * uy
+	if d ~= d or d > far + 1 or d < near - 1 then return nil end
+	return d, buffer.readstring(thing, 0, #h) == h
+end
+-- Vliegtuig: een cirkel om het hele toestel is bij een jumbo ruim 40 m. De wagen mag onder de vleugel door, tot vlak voor
+-- het eerste wat hij zou raken. Geeft de stopafstand, en waar de monteur staat; nil als het toestel niet te meten is.
+local function approach(h, x, y, floor, ux, uy, stop)
+	local own, first = false, 0
+	for _, side in { -1.7, 0, 1.7 } do
+		for up = 0.5, 3.2, 0.45 do
+			local d, mine = touch(h, x, y, floor + up, ux, uy, side, stop, 0)
+			if d then first = math.max(first, d) own = own or mine == true end
+		end
+	end
+	if not own then return nil end
+	local close = math.clamp(first + 6, 8, stop) -- halve lengte van de truck, en ruimte om te lopen
+	for d = close, stop, 4 do if not free(x + ux * d, y + uy * d, floor, 4) then return nil end end
+	-- De monteur loopt links van de wagen, tot aan het toestel zelf.
+	local at = nil
+	for up = 0.5, 1.9, 0.35 do
+		local d, mine = touch(h, x, y, floor + up, ux, uy, 1.9, close, 0)
+		if d and mine then at = math.max(at or 0, d) end
+	end
+	at = math.min((at or 1.5) + 0.55, close - 2)
+	return close, { x + uy * 1.9 + ux * at, y - ux * 1.9 + uy * at, floor }
 end
 -- Waar de monteur bij het toestel staat: aan de kant van de wagen, net buiten de romp.
 local function stand(h, model, kind, x, y, z, ux, uy, stop)
@@ -110,7 +144,7 @@ end
 local px, py = 0, 0
 local function visible(x, y, z) return N("CAMERA::IS_SPHERE_VISIBLE", "v3,f32->b", x, y, z, 4.0) == true end
 local truck = Truck.new({ volume = O.VOLUME, hose = O.HOSE, ground = ground, N = N, valid = V, log = log, visible = visible, player = function() return px, py end,
-	models = { truck = vise.mm3_64("guardiantx2"), trailer = vise.mm3_64("trailerjetfuel"), driver = vise.mm3_64("s_m_x_aa_genmechanic_00") } })
+	models = { truck = vise.mm3_64("bison3800"), trailer = vise.mm3_64("trailerjetfuel"), driver = vise.mm3_64("s_m_x_aa_genmechanic_00") } })
 
 -- Het toestel dat de speler bestuurt.
 local kinds = {}
@@ -163,7 +197,10 @@ local function searched(h, now, x, y, z)
 	if q and money and (money > fee or site.unit <= 0) then
 		if bank(-fee) ~= money - fee then say("Payment failed.") site.done = now return end
 		say("Fuel truck is on its way.")
-		truck.call({ x = x, y = y, z = z, stop = stop, stand = if O.MECHANIC then stand(h, site.model, site.craft, x, y, z, q.ux, q.uy, stop) else nil, face = math.atan2(q.ux, -q.uy) }, q, now)
+		local close, spot
+		if site.craft == "plane" then close, spot = approach(h, x, y, q.floor, q.ux, q.uy, stop) end
+		if close then log(string.format("truck may come to %.0f m instead of %.0f m", close, stop)) end
+		truck.call({ x = x, y = y, z = q.floor + 1, stop = close or stop, out = stop, stand = if O.MECHANIC then spot or stand(h, site.model, site.craft, x, y, q.floor + 0.5, q.ux, q.uy, stop) else nil, face = math.atan2(q.ux, -q.uy) }, q, now)
 	else
 		log("no route for the truck")
 		say("No room for the fuel truck. The ground crew brings a hose.")
@@ -277,7 +314,7 @@ local function tick()
 	if not money or (money <= fee and site.unit > 0) then say(if money then "Not enough money in your bank account." else "Bank unavailable.") site.done = now return end
 	ghost = h
 	local stop = half(model) + 8
-	site.search = Route.new({ ground = ground, wet = wet, visible = visible, clear = clear, free = free }, x, y, z, stop)
+	site.search = Route.new({ ground = ground, wet = wet, visible = visible, clear = clear, free = free, road = road }, x, y, z, stop)
 	site.stop = stop
 end
 local lastError

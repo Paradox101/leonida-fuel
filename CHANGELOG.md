@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.2.0 (2026-12-31)
+
+- New hose: one hose that unrolls from the reel on the trailer, lies in natural curves and rolls up again when the mechanic walks back. Needs the new `leonida-hose.asi`
+- New fuel truck with a real tow hitch. The trailer is now properly hitched to it
+- Big planes: the truck drives under the wing and stops close to the plane, and the mechanic walks up to it
+- The fuel truck uses roads, runways and taxiways where it can, and avoids low obstacles
+- Fixed: no route for the fuel truck next to a very large plane
+- Fixed: the hose slowly faded in while it was unrolled
+
 ## 0.1.0 (2026-12-30)
 
 - New: the driver of the fuel truck gets out, takes the nozzle, refuels your aircraft with pump sound and drives off again
