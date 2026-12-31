@@ -1,5 +1,5 @@
 --!nonstrict
--- Leonida Fuel 0.2.0: refueling for boats, helicopters and planes. All settings are here.
+-- Leonida Fuel 0.2.1: refueling for boats, helicopters and planes. All settings are here.
 -- Save this file and the changes work at once, also while you play.
 local ALL = {
 	EXTRA_FUEL = 1, -- a full tank lasts this many times longer: 2 = twice as long, 10 = you hardly ever refuel (1 or more)
@@ -69,4 +69,4 @@ vise.on_tick(function()
 	for _, p in parts do p.tick() end
 end)
 vise.on_unload(function() for _, p in parts do pcall(p.unload) end end)
-vise.log("[Leonida Fuel] 0.2.0 loaded")
+vise.log("[Leonida Fuel] 0.2.1 loaded")
