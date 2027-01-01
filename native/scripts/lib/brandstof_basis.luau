@@ -2,7 +2,11 @@
 -- Wat het bootdeel en het vliegdeel delen: bank, tank, grond en water, en de knop.
 local N, ui, V = vise.native.call, vise.gameui, vise.native.handle_valid
 local B = { N = N, valid = V }
-local CONTEXT = 0xD51B784F -- E, of pijltje rechts
+-- De knoppen van het spel (INPUT_CONTEXT...). Y is in een voertuig ook uitstappen: niet als standaard gebruiken.
+local BUTTONS = { RIGHT = 0xB73BCA77, Y = 0xD51B784F, X = 0xE3BF959B, A = 0x5181713D, B = 0x3B24C470 }
+local main -- nil: de knop die VISE zelf maakt. Alleen die blijft met een controller zichtbaar in een aangemeerde boot (gezien in het spel, 2027-01-01).
+-- Kiest de tankknop; "AUTO" of een onbekende naam is die van VISE.
+function B.key(name) main = type(name) == "string" and BUTTONS[string.upper(name)] or nil end
 
 -- Bankrekening van het spel: geeft het nieuwe saldo, of nil.
 function B.bank(d)
@@ -31,14 +35,33 @@ function B.water(x, y, z)
 end
 -- Een knop met een eigen tekstnummer. Geeft true in het beeld waarin hij wordt ingedrukt.
 function B.button(label, control)
-	local id, gen, shown
+	local id, gen, shown, own -- own: gemaakt door VISE
 	local function hide()
+		if own then
+			if gen == ui.generation() then pcall(ui.prompt_hide, id) end
+			id, shown, own = nil, nil, nil
+			return
+		end
 		if id and gen == ui.generation() and N("HUD::_UI_PROMPT_IS_VALID", "i32->b", id) then N("HUD::_UI_PROMPT_DELETE", "i32->", id) end
 		if id then ui.text_clear(label) end
 		id, shown = nil, nil
 	end
 	local function prompt(text)
 		if not text then hide() return false end
+		if own then
+			if text == shown and gen == ui.generation() then
+				local ok, pressed, why = pcall(ui.prompt_pressed, id)
+				if ok and not why then
+					if pressed == true then hide() return true end
+					return false
+				end
+			end
+			hide()
+		end
+		if not control and not main and ui.prompt and not id then
+			local ok, j = pcall(ui.prompt, text)
+			if ok and type(j) == "number" and j > 0 then id, gen, shown, own = j, ui.generation(), text, true return false end
+		end
 		if id and (text ~= shown or gen ~= ui.generation() or not N("HUD::_UI_PROMPT_IS_VALID", "i32->b", id)) then hide() end
 		if id then return N("HUD::_UI_PROMPT_IS_JUST_PRESSED", "i32->b", id) == true end
 		if not ui.text_set(label, text) then return false end
@@ -47,7 +70,7 @@ function B.button(label, control)
 		id, gen, shown = j, ui.generation(), text
 		N("HUD::_UI_PROMPT_SET_TYPE", "i32,i32->", j, 7)
 		N("HUD::_UI_PROMPT_SET_TYPE", "i32,i32->", j, 17)
-		N("HUD::_UI_PROMPT_SET_CONTROL_ACTION", "i32,u32->i32", j, control or CONTEXT)
+		N("HUD::_UI_PROMPT_SET_CONTROL_ACTION", "i32,u32->i32", j, control or main or BUTTONS.RIGHT)
 		N("HUD::_UI_PROMPT_SET_STANDARD_MODE", "i32,i32->", j, 0)
 		N("HUD::UI_PROMPT_SET_TEXT", "i32,i32->", j, label)
 		N("HUD::_UI_PROMPT_END_REGISTRATION", "i32->", j)

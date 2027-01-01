@@ -293,6 +293,13 @@ T("marina's op de kaart; weg zodra daar een pomp gevonden is", function(laad)
 	local c = W.ent[W.craft] c.model, c.cap, c.level = "dibnah", 450, 60 W.at(0, 0, 1) laad() W.run(3) eq(W.ver, 11) W.unload()
 	W.stored.stations = { { x = -5150, y = -3300 } } laad() W.run(3) eq(W.ver, 11)
 end)
+T("tankknop: standaard die van VISE, instelbaar; zonder VISE-knop D-pad rechts", function(laad)
+	laad() W.at(0, 0, 60.5) W.run(3) assert(W.prompt) eq(W.toets, "VISE")
+	for naam, toets in { y = 0xD51B784F, right = 0xB73BCA77, onzin = "VISE" } do
+		W.reset() W.inst = function(all) all.BUTTON = naam end laad() W.at(0, 0, 60.5) W.run(3) assert(W.prompt) eq(W.toets, toets)
+	end
+	W.reset() W.geenvise = true laad() W.at(0, 0, 60.5) W.run(3) local p, t = W.prompt, W.toets W.geenvise = nil assert(p) eq(t, 0xB73BCA77)
+end)
 -- Samen met het eigen tankscript van de jacht-mod: precies een van de twee tankt.
 if JACHT then
 	local function start()

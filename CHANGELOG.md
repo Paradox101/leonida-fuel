@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.3 (2027-01-01)
+
+- Fixed: with a controller the refuel button did not show in a docked boat, and it was on the button that also gets you out of the vehicle (issue 1). It is now on A (cross)
+- New setting `BUTTON` to pick another refuel button
+- Boats: the stop button ignores the first second, as it already did for aircraft
+- Known: with a controller the amount button stays hidden in a docked boat
+
 ## 0.2.2 (2026-12-31)
 
 - The hose now lies where the mechanic really walked, also when they have to go around something

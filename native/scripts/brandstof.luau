@@ -1,5 +1,5 @@
 --!nonstrict
--- Leonida Fuel 0.2.2: refueling for boats, helicopters and planes. All settings are here.
+-- Leonida Fuel 0.2.3: refueling for boats, helicopters and planes. All settings are here.
 -- Save this file and the changes work at once, also while you play.
 local ALL = {
 	EXTRA_FUEL = 1, -- a full tank lasts this many times longer: 2 = twice as long, 10 = you hardly ever refuel (1 or more)
@@ -8,6 +8,7 @@ local ALL = {
 	MAP_WHEN_LOW = true, -- show all fuel spots on the map when you are low on fuel
 	EMERGENCY_FUEL = true, -- emergency fuel when you are almost empty and there is no fuel spot
 	VOLUME = 0.7, -- sound of the mechanic and the pump, 0 (off) to 1
+	BUTTON = "AUTO", -- the refuel button. "AUTO": the normal prompt button. Or pick a controller button: "RIGHT" (D-pad right), "X", "A", "B" or "Y" (Y also gets you out of the vehicle); those can stay hidden in a docked boat
 }
 local BOAT = {
 	FULL_PRICE = { dibnah = 500, calder = 350, yakuruna = 500 }, -- yachts: dollars for an empty tank; you pay for the missing part
@@ -55,6 +56,7 @@ do
 	AIR.MINUTES *= extra
 	BOAT.YACHT_USE /= extra
 	BOAT.SMALL_BOAT_USE = num(BOAT.SMALL_BOAT_USE, 1, 0) / extra
+	Base.key(ALL.BUTTON)
 	AIR.VOLUME = math.min(1, num(ALL.VOLUME, 0.7, 0))
 	for _, part in { BOAT, AIR } do
 		part.EMERGENCY.FEE = math.floor(part.EMERGENCY.FEE * price + 0.5)
@@ -69,4 +71,4 @@ vise.on_tick(function()
 	for _, p in parts do p.tick() end
 end)
 vise.on_unload(function() for _, p in parts do pcall(p.unload) end end)
-vise.log("[Leonida Fuel] 0.2.2 loaded")
+vise.log("[Leonida Fuel] 0.2.3 loaded")

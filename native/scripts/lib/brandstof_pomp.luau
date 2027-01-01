@@ -213,7 +213,7 @@ function K.new(E)
 		if busy then
 			local b = busy
 			E.amounts.hide()
-			if E.prompt(if order then nil else b.text or "Stop refueling") then E.prompt(nil) settle("stopped") return end
+			if E.prompt(if order then nil else b.text or "Stop refueling") and now - b.t > 1 then E.prompt(nil) settle("stopped") return end
 			if now < b.step then return end
 			b.step = now + 0.25
 			local cap, level = read(h)

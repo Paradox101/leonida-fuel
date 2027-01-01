@@ -106,7 +106,7 @@ F["PED::DELETE_PED"] = F["VEHICLE::DELETE_VEHICLE"]
 local function toon()
 	W.prompt, W.keus = nil, nil
 	for _, k in W.knop do
-		if k.c == 0xD51B784F then assert(not W.prompt, "twee knoppen op E: " .. tostring(W.prompt) .. " en " .. tostring(k.s)) W.prompt = k.s
+		if k.c == "VISE" or k.c == 0xB73BCA77 or k.c == 0xD51B784F then W.toets = k.c assert(not W.prompt, "twee knoppen op E: " .. tostring(W.prompt) .. " en " .. tostring(k.s)) W.prompt = k.s
 		elseif k.c == 0xA65EBAB4 then assert(not W.keus, "twee keuzeknoppen") W.keus = k.s else error("onbekende toets") end
 	end
 end
@@ -137,7 +137,10 @@ vise.perf = { now_ms = function() return W.t * 1000 end }
 vise.ui = { on_hud = function(f) W.hud = f end, viewport_size = function() return 100, 100 end, draw_rect = function(_, _, _, _, _, _, _, a) W.zwart = a end,
 	measure_text_px = function() return 40, 5 end, draw_text_px = function(_, _, s) if #s > 3 then W.woord = s end return true end }
 F["CLOCK::ADD_TO_CLOCK_TIME"] = function(u, m) W.klok += u * 60 + m end
-vise.gameui = { generation = function() return 1 end, text_set = function(l, s) W.tekst[l] = s return true end, text_clear = function() end, text_key = function() return 1 end, text_key_release = function() end }
+vise.gameui = { generation = function() return 1 end,
+	prompt = function(s) if W.geenvise then return false, "vol" end W.nr += 1 W.knop[W.nr] = { c = "VISE", s = s } return W.nr end,
+	prompt_pressed = function(i) if not W.knop[i] then return false, "weg" end local v = W.press W.press = false return v end,
+	prompt_hide = function(i) W.knop[i] = nil return true end, text_set = function(l, s) W.tekst[l] = s return true end, text_clear = function() end, text_key = function() return 1 end, text_key_release = function() end }
 vise.events = { on = function(n, f) W.ev[n] = W.ev[n] or {} table.insert(W.ev[n], f) return 1 end, emit = function(n, d) if n == "leonida_slang3" then
 	W.slang = W.slang or {}
 	if d == "weg" then W.slang = nil elseif string.find(d, "^weg %d+$") then local k = tonumber(string.match(d, "%d+")) assert(W.slang[k], d) W.slang[k] = nil
