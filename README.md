@@ -18,7 +18,7 @@
 
 ### 🛥️ Boats
 - **Boat pumps** at marina docks, for yachts and small boats. See [how to refuel a boat](#refuel-a-boat).
-- **Works with [Yacht Life: Extended](https://github.com/Paradox101/yacht-life-extended).** It remembers the tank of your yacht, and your captain can refuel.
+- **Works with [Leonida Yachts](https://github.com/Paradox101/leonida-yachts).** It remembers the tank of your yacht, and your captain can refuel.
 
 ### 🗺️ Everywhere
 - **In your language.** The mod follows the language of the game, in all 13 languages GTA VI has. See [languages](#languages).
@@ -65,7 +65,7 @@ Your VISE folder
 `leonida-hose.asi` only draws the hose. Leave it out if you don't want a plugin: everything else works without it. Its source code is in [`plugin`](https://github.com/Paradox101/leonida-fuel/tree/main/plugin).
 
 > [!IMPORTANT]
-> **Using Yacht Life: Extended?** Update it to [0.0.5 or newer](https://github.com/Paradox101/yacht-life-extended/releases/latest). Older versions keep their own refueling on, so you would get two buttons and could pay twice.
+> **Using Yacht Life: Extended?** It is now called [Leonida Yachts](https://github.com/Paradox101/leonida-yachts/releases/latest). Install that over it: versions before 0.0.5 keep their own refueling on, so you would get two buttons and could pay twice.
 
 **Update:** close the game and copy the new `scripts` and `plugins` folders over the old ones. Copy both: the hose only works when the scripts and the plugin are from the same version. This resets your settings in `brandstof.luau`, so note your changes first.
 
