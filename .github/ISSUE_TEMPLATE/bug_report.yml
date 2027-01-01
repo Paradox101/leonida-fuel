@@ -17,7 +17,7 @@ body:
     attributes:
       label: Version of Leonida Fuel
       description: "`vise.log` shows it: look for `[Leonida Fuel] ... loaded`"
-      placeholder: 0.2.3
+      placeholder: 0.2.4
     validations:
       required: true
   - type: input

@@ -1,5 +1,8 @@
 --!nonstrict
 -- Core of the boat part (from Yacht Refuel). The game, prompt and bank come from outside so it can be tested.
+local Core = require("brandstof_kern")
+local Taal = require("brandstof_taal")
+local T = Taal.t
 local K = {}
 -- Position of the first object within r metres whose model is in `models`.
 -- GET_CLOSEST_OBJECT_OF_TYPE misses the marina pumps; the entity list does see them.
@@ -143,8 +146,9 @@ function K.new(E)
 	local N, S = E.N, {}
 	local order -- the captain asks: { h, t }
 	local next_, seen, offer, busy, state, last = 0, nil, nil, nil, nil, nil
-	local sweep = 0
+	local sweep, began = 0, nil
 	local tcap, tlevel, tunit -- the tank the offer is for
+	local repair -- price of the repair, nil when there is no damage or no pump
 	-- The boat the player steers, with its price and pump range; still, and for a yacht at anchor.
 	function S.helm(p)
 		if not E.valid(p) or not N("PED::IS_PED_IN_ANY_VEHICLE", "h,b,b,b->b", p, false, false, false) then return end
@@ -177,43 +181,53 @@ function K.new(E)
 		if E.valid(b.h) then local _, l = read(b.h) if l then b.level = l end end
 		local price = math.min(cost(b.level - b.from, b.unit), b.budget)
 		if b.level - b.from < b.cap * 0.002 then
-			E.say("No fuel added. You paid nothing.")
+			E.say(T("No fuel added. You paid nothing."))
 			E.log("no fuel added (" .. why .. ")")
 			return
 		end
 		local before = E.bank(0)
 		local after = before and before >= price and E.bank(-price)
 		if after and after == before - price then
-			E.say((if b.level >= b.cap * 0.98 then "Tank full." elseif why == "done" then string.format("Refueled to %.0f%%.", b.level / b.cap * 100) else "Refueling stopped.") .. (if price > 0 then " Paid $" .. price .. "." else ""))
+			E.say(Core.result(b, why, price))
 			E.log(string.format("%s: %.1f -> %.1f of %.1f for $%d, bank %d -> %d", why, b.from, b.level, b.cap, price, before, after))
 		else
 			if E.valid(b.h) then N("VEHICLE::_SET_PETROL_LEVEL_FRACTION", "h,f32->", b.h, b.from / b.cap) end
-			E.say("Payment failed. No fuel added.")
+			E.say(T("Payment failed. No fuel added."))
 			E.log("payment failed: " .. tostring(before) .. " -> " .. tostring(after))
 		end
 	end
-	function S.busy() return busy ~= nil end
+	function S.busy() return busy ~= nil or E.fix.busy() end
 	function S.offer() return offer ~= nil end
 	-- Fill up without anybody at the button: you sent the captain here for it.
 	function S.fill(h, now) if not busy then order, seen = { h = h, t = now }, nil end end
 	function S.ordered() return order ~= nil end
-	function S.stop(why) if busy then settle(why) end end
+	function S.stop(why) E.fix.stop() if busy then settle(why) end end
 	function S.tick(p, now)
 		local h, kind = docked(p)
 		if h ~= seen then
 			if busy then settle("left the pump") end
+			E.fix.stop()
+			repair = nil
 			seen, next_, offer, state = h, 0, nil, nil E.amounts.reset()
 		end
 		if order and not busy and now - order.t > 25 then
 			order = nil
-			E.say("Captain: I can't get fuel here.")
+			E.say(Taal.captain(T("I can't get fuel here.")))
 			E.log("the captain got no fuel: " .. tostring(state))
 		end
 		if not h then E.prompt(nil) E.amounts.hide() return end
+		if E.fix.busy() then
+			E.amounts.hide()
+			if E.fix.step(now) then E.prompt(nil) next_, repair = 0, nil return end
+			began = began or now
+			if E.prompt(E.fix.text(now)) and now - began > 1 then E.prompt(nil) E.fix.stop() next_ = now + 1.5 end
+			return
+		end
+		began = nil
 		if busy then
 			local b = busy
 			E.amounts.hide()
-			if E.prompt(if order then nil else b.text or "Stop refueling") and now - b.t > 1 then E.prompt(nil) settle("stopped") return end
+			if E.prompt(if order then nil else b.text or T("Stop refueling")) and now - b.t > 1 then E.prompt(nil) settle("stopped") return end
 			if now < b.step then return end
 			b.step = now + 0.25
 			local cap, level = read(h)
@@ -226,7 +240,7 @@ function K.new(E)
 			if want > level then N("VEHICLE::_SET_PETROL_LEVEL_FRACTION", "h,f32->", h, math.min(1, want / cap)) end
 			if now >= b.tell then
 				b.tell = now + 2
-				b.text = string.format(if b.unit > 0 then "Stop refueling (%d%%, $%d)" else "Stop refueling (%d%%)", math.floor(level / cap * 100), cost(level - b.from, b.unit))
+				b.text = Core.progress(b)
 			end
 			return
 		end
@@ -235,7 +249,7 @@ function K.new(E)
 			local x, y, z = N("ENTITY::GET_ENTITY_COORDS", "h,b->v3", h, true)
 			local reach = kind.range + (if order then 8 else 0)
 			local pump, why = K.find(E, x, y, z, reach, E.pumps), "no pump in range"
-			offer = nil
+			offer, repair = nil, nil
 			-- The game's list sometimes skips an object. A pump does not move, so one seen here stays valid.
 			if pump then last = pump E.found(pump)
 			elseif last and math.sqrt((last.x - x) ^ 2 + (last.y - y) ^ 2) <= kind.range + (if order then 10 else 2) then pump = last
@@ -244,23 +258,33 @@ function K.new(E)
 				if pump then last = pump E.found(pump) end
 			end
 			if pump then
+				repair = if order or N("PLAYER::GET_PLAYER_WANTED_LEVEL", "h->i32", p) ~= 0 then nil else E.fix.price(h, E.repair(kind))
 				local cap, level = read(h)
-				if not cap then why = "tank unreadable" elseif level > cap * 0.98 then why = "tank full" if order then order = nil E.say("Captain: the tank is full already.") end
+				if not cap then why = "tank unreadable" elseif level > cap * 0.98 then why = "tank full" if order then order = nil E.say(Taal.captain(T("The tank is full already."))) end
 				else tcap, tlevel, tunit = cap, level, E.unit(kind, cap)
 					offer, why = cost(cap - level, tunit), string.format("tank %.1f / %.1f", level, cap) end
 			end
 			local key = if offer then "ready" else why
 			if key ~= state then state = key E.log(if offer then why .. ", $" .. offer else why) end
 		end
+		E.amounts.damaged(repair ~= nil)
 		if offer and not order then E.amounts.tick(tcap, tlevel, tunit) else E.amounts.hide() end
-		if (E.prompt(if offer and not order then "Refuel (" .. E.price(cost(E.amounts.pick(tcap, tlevel, tunit), tunit)) .. ")" else nil) or order) and offer then
+		if repair and not order and (not offer or E.amounts.repair(tcap, tlevel, tunit)) then
+			if E.prompt(T("Repair (%s)", E.price(repair))) then
+				E.prompt(nil)
+				E.amounts.reset()
+				if not E.fix.start(h, now, E.repair(kind)) then next_, offer, repair = now + 4, nil, nil end
+			end
+			return
+		end
+		if (E.prompt(if offer and not order then T("Refuel (%s)", E.price(cost(E.amounts.pick(tcap, tlevel, tunit), tunit))) else nil) or order) and offer then
 			E.prompt(nil)
 			E.amounts.hide()
 			local money = E.bank(0)
 			local cap, level = read(h)
 			if not cap then return end
 			local unit = E.unit(kind, cap)
-			if not money or (money < 1 and unit > 0) then order = nil E.say(if money then "Not enough money in your bank account." else "Bank unavailable.") return end
+			if not money or (money < 1 and unit > 0) then order = nil E.say(if money then T("Not enough money in your bank account.") else T("Bank unavailable.")) return end
 			-- Too little money for a full tank: fill up to what the balance covers.
 			busy = { h = h, t = now, step = now, tell = now, cap = cap, from = level, level = level, unit = unit, budget = money, goal = math.min(cap, if unit > 0 then level + money / unit else cap, level + (if order then cap else E.amounts.pick(cap, level, unit))) }
 		end

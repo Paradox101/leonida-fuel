@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.2.4 (2027-01-01)
+
+- New: repair your damaged boat, helicopter or plane where you can refuel. You pay for the damage
+- Known: repairs have only been tested outside the game so far. Save before you repair, above all with a yacht
+- New settings `REPAIR` and `REPAIR_SECONDS`
+- New: the mod follows the language of the game, in all 13 languages of GTA VI: English, French, German, Italian, Spanish (Spain and Mexico), Brazilian Portuguese, Polish, Russian, Korean, Japanese and Chinese (simplified and traditional)
+- New setting `LANGUAGE` to always use one language
+
 ## 0.2.3 (2027-01-01)
 
 - Fixed: with a controller the refuel button did not show in a docked boat, and it was on the button that also gets you out of the vehicle (issue 1). It is now on A (cross)

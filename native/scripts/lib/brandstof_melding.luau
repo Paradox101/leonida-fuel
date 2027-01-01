@@ -1,4 +1,5 @@
 -- Local: messages in the game's own HUD instead of text in the middle. Only when that is not there: as a subtitle.
+local Taal=require("brandstof_taal")
 local M={}
 -- What you see or hear anyway needs no words.
 local QUIET={"Music off.","Music: ","Fishing rod in hand","Getting the fishing rod","Rested aboard"}
@@ -14,7 +15,8 @@ function M.new()
     function S.show(s,seconds)
         S.clear()
         if not s or M.quiet(s) then return end
-        local who,text=string.match(s,"^(Captain): (.+)$")
+        local who,text=Taal.t("Captain"),nil
+        if string.sub(s,1,#who+2)==who..": " then text=string.sub(s,#who+3) else who=nil end
         text=text or s
         text=string.upper(string.sub(text,1,1))..string.sub(text,2)
         local ui=vise.gameui

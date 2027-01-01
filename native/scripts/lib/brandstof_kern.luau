@@ -1,6 +1,8 @@
 --!nonstrict
 -- Kern van het vliegdeel: waar mag je tanken, wat kost het, en het tanken zelf.
 -- Alles van het spel komt van buiten (E), zodat het los te testen is.
+local Taal = require("brandstof_taal")
+local T = Taal.t
 local K = {}
 
 function K.far(ax, ay, bx, by) return math.sqrt((ax - bx) ^ 2 + (ay - by) ^ 2) end
@@ -48,6 +50,14 @@ end
 
 function K.cost(units, unit) return if units <= 0 or unit <= 0 then 0 else math.max(1, math.ceil(units * unit - 0.001)) end
 
+-- Wat de speler na het tanken leest, en op de stopknop.
+function K.result(b, why, price)
+	return Taal.join(if b.level >= b.cap * 0.98 then T("Tank full.") elseif why == "done" then T("Refueled to %.0f%%.", b.level / b.cap * 100) else T("Refueling stopped."), if price > 0 then T("Paid $%d.", price) else nil)
+end
+function K.progress(b)
+	local part = math.floor(b.level / b.cap * 100)
+	return if b.unit > 0 then T("Stop refueling (%d%%, $%d)", part, K.cost(b.level - b.from, b.unit)) else T("Stop refueling (%d%%)", part)
+end
 -- Het tanken: brandstof gaat erin en wordt gemeten, precies dat wordt betaald. Lukt betalen niet, dan gaat de tank terug.
 function K.filler(E)
 	local S, busy = {}, nil
@@ -55,10 +65,10 @@ function K.filler(E)
 	-- units: hoogstens zoveel erbij (nil = vol); seconds: zo lang duurt het, hoeveel het ook is (nil: naar hoeveelheid)
 	function S.start(h, now, unit, units, seconds)
 		local cap, level = E.read(h)
-		if not cap then return false, "tank unreadable" end
+		if not cap then return false, T("Tank unreadable.") end
 		local money = E.bank(0)
-		if not money then return false, "Bank unavailable." end
-		if money < 1 and unit > 0 then return false, "Not enough money in your bank account." end
+		if not money then return false, T("Bank unavailable.") end
+		if money < 1 and unit > 0 then return false, T("Not enough money in your bank account.") end
 		busy = { h = h, t = now, step = now, cap = cap, from = level, level = level, unit = unit, budget = money, goal = math.min(cap, if unit > 0 then level + money / unit else cap, level + (units or cap)) }
 		busy.span = seconds or math.max(0.1, E.seconds * (busy.goal - level) / cap)
 		return true
@@ -72,18 +82,18 @@ function K.filler(E)
 		if l then b.level = l end
 		if b.level - b.from < b.cap * 0.002 then
 			E.log("no fuel added (" .. why .. ")")
-			return 0, "No fuel added. You paid nothing."
+			return 0, T("No fuel added. You paid nothing.")
 		end
 		local price = math.min(K.cost(b.level - b.from, b.unit), b.budget)
 		local before = E.bank(0)
 		local after = before and before >= price and E.bank(-price)
 		if after and after == before - price then
 			E.log(string.format("%s: %.1f -> %.1f of %.1f for $%d, bank %d -> %d", why, b.from, b.level, b.cap, price, before, after))
-			return price, (if b.level >= b.cap * 0.98 then "Tank full." elseif why == "done" then string.format("Refueled to %.0f%%.", b.level / b.cap * 100) else "Refueling stopped.") .. (if price > 0 then " Paid $" .. price .. "." else "")
+			return price, K.result(b, why, price)
 		end
 		E.fill(b.h, b.from / b.cap)
 		E.log("payment failed: " .. tostring(before) .. " -> " .. tostring(after))
-		return 0, "Payment failed. No fuel added."
+		return 0, T("Payment failed. No fuel added.")
 	end
 	-- Een stap; geeft een reden terug als het klaar is.
 	function S.step(now)
@@ -101,7 +111,7 @@ function K.filler(E)
 	end
 	function S.text()
 		local b = busy
-		return b and string.format(if b.unit > 0 then "Stop refueling (%d%%, $%d)" else "Stop refueling (%d%%)", math.floor(b.level / b.cap * 100), K.cost(b.level - b.from, b.unit))
+		return b and K.progress(b)
 	end
 	return S
 end

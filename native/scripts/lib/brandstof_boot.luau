@@ -2,6 +2,8 @@
 -- Boten: tanken bij elke bootpomp, de tank van je jacht onthouden, waarschuwen, en pompen op de kaart zetten.
 -- Praat met Yacht Life via de jacht_tank_* berichten; zonder Yacht Life werkt het tanken ook.
 local Core = require("brandstof_pomp")
+local Taal = require("brandstof_taal")
+local T = Taal.t
 -- B: brandstof_basis, O: de instellingen voor boten
 return function(B, O)
 local N, ui = B.N, vise.gameui
@@ -55,7 +57,7 @@ end
 local function mark()
 	if O.MAP_PUMPS == false then return end
 	if not drawn then pcall(icon) end
-	label = label or ui.text_key("Boat Fuel")
+	label = label or ui.text_key(T("Boat Fuel"))
 	for i, s in stations do
 		if not blips[i] or not N("MAP::DOES_BLIP_EXIST", "i32->b", blips[i]) then
 			local b = N("MAP::BLIP_ADD_FOR_COORDS", "u32,v3->i32", style or MAP_STYLE, s.x, s.y, 1)
@@ -88,7 +90,7 @@ end
 local function markMarinas()
 	if O.MAP_PUMPS == false then return end
 	local want = {}
-	harbourText = harbourText or ui.text_key("Marina")
+	harbourText = harbourText or ui.text_key(T("Marina"))
 	for _, m in marinas() do
 		want[m.i] = true
 		if not harbours[m.i] or not N("MAP::DOES_BLIP_EXIST", "i32->b", harbours[m.i]) then
@@ -99,6 +101,24 @@ local function markMarinas()
 	end
 	for i in table.clone(harbours) do if not want[i] then harbourOff(i) end end
 end
+-- Andere taal: de namen op de kaart opnieuw.
+local tongue = Taal.code
+local function rename()
+	if tongue == Taal.code then return end
+	tongue = Taal.code
+	local old, oldHarbour = label, harbourText
+	label, harbourText = nil, nil
+	if old then
+		label = ui.text_key(T("Boat Fuel"))
+		if label then for _, b in blips do N("MAP::_BLIP_SET_TEXT_BY_HASH", "i32,u32->", b, label) end end
+		pcall(ui.text_key_release, old)
+	end
+	if oldHarbour then
+		harbourText = ui.text_key(T("Marina"))
+		if harbourText then for _, b in harbours do N("MAP::_BLIP_SET_TEXT_BY_HASH", "i32,u32->", b, harbourText) end end
+		pcall(ui.text_key_release, oldHarbour)
+	end
+end
 local low = B.lowmap("lf_boat_low", "Boat Fuel", log)
 local function found(q)
 	if not Core.add(stations, q, GAP) then return end
@@ -106,11 +126,12 @@ local function found(q)
 	if not ok then log("could not save the station: " .. tostring(e)) end
 	log(string.format("new station: %.1f, %.1f", q.x, q.y))
 	mark()
-	if O.MAP_PUMPS ~= false then say("Boat fuel station added to your map.") end
+	if O.MAP_PUMPS ~= false then say(T("Boat fuel station added to your map.")) end
 end
 
 local amounts = B.amounts(0x594C3A03, O.AMOUNTS)
-local E = { N = N, price = B.price, amounts = amounts, valid = vise.native.handle_valid, boat = boat, unit = function(kind, cap) return if kind.full then kind.full / cap else B.unit(O.UNIT_PRICE, cap, O.MAX_UNITS) end, bank = B.bank, tank = B.tank, pumps = pumps, 
+local fix = require("brandstof_herstel")(B, O.REPAIR, log, say)
+local E = { N = N, fix = fix, repair = function(kind) return if kind.yacht then O.REPAIR.YACHT else O.REPAIR.BOAT end, price = B.price, amounts = amounts, valid = vise.native.handle_valid, boat = boat, unit = function(kind, cap) return if kind.full then kind.full / cap else B.unit(O.UNIT_PRICE, cap, O.MAX_UNITS) end, bank = B.bank, tank = B.tank, pumps = pumps, 
 	seconds = O.SECONDS, prompt = prompt, say = say, log = log, found = found,
 	save = function(t) local ok, e = pcall(vise.storage.set, "fuel", t) if not ok then log("could not save the tank: " .. tostring(e)) end end }
 local S = Core.new(E)
@@ -240,8 +261,10 @@ local function tick()
 				local d = Core.nearest(stations, x, y)
 				local m, md = Core.closest(marinas(), x, y)
 				if m and md < (d or 1e9) * 0.6 then log(string.format("nearest marina: %s", m.name)) else m = nil end
-				say(string.format("%s: %d%%.%s", if h ~= S.helm(p) then (if hit <= 0.1 then "Captain: we are almost out of fuel" else "Captain: fuel is getting low. Shall I find a pump") elseif hit <= 0.1 then "Fuel almost empty" else "Low fuel", math.floor(level / cap * 100),
-					if m then string.format(" Nearest marina: %s, %.1f km.", m.name, md / 1000) elseif d then (if d < 1000 then string.format(" Nearest known station: %.0f m.", d) else string.format(" Nearest known station: %.1f km.", d / 1000)) else ""))
+				local part = math.floor(level / cap * 100)
+				local text = if h ~= S.helm(p) then Taal.captain(T(if hit <= 0.1 then "We are almost out of fuel: %d%%." else "Fuel is getting low: %d%%. Shall I find a pump?", part))
+					else T(if hit <= 0.1 then "Fuel almost empty: %d%%." else "Low fuel: %d%%.", part)
+				say(Taal.join(text, if m then T("Nearest marina: %s, %.1f km.", m.name, md / 1000) elseif d then (if d < 1000 then T("Nearest known station: %.0f m.", d) else T("Nearest known station: %.1f km.", d / 1000)) else nil))
 				log(string.format("low fuel warning at %.0f%%", level / cap * 100))
 			end
 		end)
@@ -253,7 +276,7 @@ local function tick()
 		local cap, level = B.tank(h)
 		low(if cap > 0 and level >= 0 and level <= cap * 1.01 then level / cap else 1, O.MAP, places())
 	end)
-	if now >= nextMark or nextMark - now > 20 then nextMark = now + 10 guard(mark) guard(markMarinas) end
+	if now >= nextMark or nextMark - now > 20 then nextMark = now + 10 guard(rename) guard(mark) guard(markMarinas) end
 end
 local function unload()
 	pcall(sign, false)

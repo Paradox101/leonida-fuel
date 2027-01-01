@@ -327,4 +327,61 @@ if JACHT then
 		jacht() start() laad() W.run(5) for _ = 1, 5 do W.t += 60 W.run(0.3) end for _, s in W.logs do assert(not string.find(s, "this script"), s) end
 	end)
 end
+T("talen: volledig, zelfde getallen op dezelfde plek", function()
+	local function marks(s) local t = {} for m in string.gmatch(s, "%%[%d%.]*[%a%%]") do table.insert(t, m) end return table.concat(t, " ") end
+	for en, w in require("brandstof_woorden") do
+		for _, c in { "fr", "de", "it", "es", "br", "pl", "ru", "ko", "ja", "zh", "zht" } do assert(w[c], c .. " mist: " .. en) end
+		for c, s in w do eq(marks(s), marks(en), c .. ": " .. en) assert(#s < 220, s) end
+	end
+end)
+T("talen: die van het spel, ook als die wisselt, of vast uit de instellingen", function(laad)
+	eq(vise.joaat("en"), 140877528) -- het echte antwoord van het spel
+	for c, want in { de = "Tankwagen rufen ($450)", ["fr-fr"] = "Appeler le camion-citerne ($450)", ["es-mx"] = "Llamar a la pipa de combustible ($450)", mx = "Llamar a la pipa de combustible ($450)", ru = "Вызвать топливозаправщик ($450)", zh_hant = "呼叫加油車 ($450)", ["zh-cn"] = "呼叫加油车 ($450)", ja = "給油車を呼ぶ ($450)", nl = "Call fuel truck ($450)" } do
+		W.reset() W.spreekt = vise.joaat(c) laad() W.at(-7245, 3100, 6) W.run(6) eq(W.prompt, want)
+	end
+	W.reset() W.spreekt = vise.joaat("de") laad() W.at(-7245, 3100, 6) W.run(6) W.pushed(1) assert(W.has("Der Tankwagen ist unterwegs.")) W.spreekt = vise.joaat("ja") W.run(80) assert(W.has("満タンです。$"), W.said)
+	W.reset() W.spreekt = vise.joaat("de") - 4294967296 W.at(-7245, 3100, 6) laad() W.run(6) eq(W.prompt, "Tankwagen rufen ($450)")
+	W.reset() W.spreekt = nil laad() W.at(-7245, 3100, 6) W.run(6) eq(W.prompt, "Call fuel truck ($450)")
+	W.reset() W.inst = function(all) all.LANGUAGE = "PL" end laad() W.at(-7245, 3100, 6) W.run(6) eq(W.prompt, "Wezwij cysternę ($450)") eq(W.keus, "Ilość: pełny bak")
+end)
+T("talen: elke melding in elke taal, boot en lucht, bijna leeg", function(laad)
+	for _, c in { "en", "fr", "de", "it", "es", "mx", "br", "pl", "ru", "ko", "ja", "zh", "zht" } do
+		W.reset() W.inst = function(all) all.LANGUAGE = c end
+		local b = jacht() laad() W.run(4) assert(W.prompt, c) W.pushed(20) assert(b.level > 440, c)
+		W.reset() W.inst = function(all) all.LANGUAGE = c end
+		local h = W.ent[W.craft] h.level = 1 W.at(-1000, 0, 5.5) laad() W.run(9) assert(W.prompt, c) W.pushed(1) W.run(30) assert(h.level > 5, c .. " " .. h.level)
+		W.reset() W.inst = function(all) all.LANGUAGE = c end
+		h = W.ent[W.craft] h.air, h.v, h.uit, h.level = true, 40, false, 11 W.at(-2040, -5652, 200) laad() W.run(4) assert(W.said and string.find(W.said, "Key Lento"), c)
+	end
+end)
+T("repareren op een helipad: prijs naar schade, brandstof blijft gelijk", function(laad)
+	local c = W.ent[W.craft] c.motor, c.romp, c.level = 0.5, 0.8, 30 laad() W.at(-7320, 3225, 6) W.run(4) eq(W.prompt, "Refuel ($360)")
+	W.links = true W.run(0.3) for _ = 1, 6 do if W.keus == "Choose: repair" then break end W.links = true W.run(0.3) end eq(W.keus, "Choose: repair") eq(W.prompt, "Repair ($750)")
+	W.pushed(1) assert(string.find(W.prompt, "^Cancel repair"), W.prompt) eq(W.keus, nil) eq(W.money, 5000) eq(c.motor, 0.5) W.run(8)
+	eq(c.motor, 1) eq(c.romp, 1) eq(W.money, 4250) assert(W.has("Repaired. Paid $750.")) assert(math.abs(c.level - 30) < 0.3, c.level) eq(W.gemaakt, 1)
+	W.run(3) eq(W.prompt, "Refuel ($360)") eq(W.keus, "Amount: full tank")
+end)
+T("repareren: volle tank, afbreken, wegvliegen, te weinig geld, mislukt, gratis en uit", function(laad)
+	local function klaar(f) W.reset() local c = W.ent[W.craft] c.motor, c.level = 0.2, 60 if f then f(c) end laad() W.at(-7320, 3225, 6) W.run(4) return c end
+	local c = klaar() eq(W.prompt, "Repair ($1200)") eq(W.keus, nil) W.pushed(3) W.pushed(0.5) assert(W.has("Repair cancelled. You paid nothing.")) eq(W.money, 5000) eq(c.motor, 0.2) W.run(6) eq(W.prompt, "Repair ($1200)")
+	W.pushed(3) c.air, c.v = true, 20 W.run(1) eq(W.money, 5000) eq(c.motor, 0.2) eq(W.prompt, nil) assert(W.has("Repair cancelled"))
+	c = klaar() W.money = 100 W.pushed(1) assert(W.has("Not enough money")) eq(c.motor, 0.2) eq(W.money, 100)
+	c = klaar() W.pushed(1) W.money = 100 W.run(12) assert(W.has("Payment failed.")) eq(c.motor, 0.2) eq(W.money, 100)
+	c = klaar(function() W.taai = true end) W.pushed(12) assert(W.has("Repair failed. You paid nothing.")) eq(W.money, 5000)
+	c = klaar(function() W.inst = function(all) all.PRICES = 0 end end) eq(W.prompt, "Repair (free)") W.pushed(12) eq(c.motor, 1) eq(W.money, 5000)
+	klaar(function() W.inst = function(all) all.REPAIR = false end end) eq(W.prompt, nil)
+	klaar(function(k) k.motor, k.stuk = 1, 2 end) eq(W.prompt, "Repair ($150)")
+	klaar(function(k) k.motor = 0.99 end) eq(W.prompt, nil)
+	klaar(function() W.wanted = 2 end) eq(W.prompt, nil)
+end)
+T("repareren op een vliegveld zonder tankwagen, vliegtuig", function(laad)
+	local c = W.ent[W.craft] c.model, c.romp, c.level = "plane", 0.6, 60 laad() W.at(-7245, 3100, 6) W.run(4) eq(W.prompt, "Repair ($1000)") W.pushed(8) eq(c.romp, 1) eq(W.count(), 0) eq(W.money, 4000)
+	W.at(-1000, 0, 5.5) c.romp = 0.5 W.run(6) eq(W.prompt, nil)
+end)
+T("repareren bij een bootpomp: eerst tanken, dan de reparatie op dezelfde knop", function(laad)
+	local c = jacht() c.motor = 0.6 laad() W.run(4) eq(W.prompt, "Refuel ($334)") W.pushed(20) assert(W.has("Tank full")) eq(W.prompt, "Repair ($1000)") eq(W.toets, "VISE") local geld, tank = W.money, c.level
+	W.pushed(7) eq(c.motor, 1) eq(W.money, geld - 1000) assert(math.abs(c.level - tank) < 2, c.level) W.run(3) eq(W.prompt, nil)
+	W.reset() c = jacht() c.model, c.cap, c.level, c.romp = "boot", 90, 90, 0.5 laad() W.run(4) eq(W.prompt, "Repair ($380)") W.pushed(2) c.v = 5 W.run(1) eq(W.money, 5000) eq(c.romp, 0.5) assert(W.has("Repair cancelled"))
+	W.reset() c = jacht() c.romp = 0.5 W.wanted = 1 laad() W.run(4) for _ = 1, 6 do W.links = true W.run(0.3) assert(W.keus ~= "Choose: repair") end
+end)
 print(n .. " tests goed")

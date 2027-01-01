@@ -13,7 +13,8 @@ function W.reset()
 	W.tick, W.jacht, W.hud, W.jstored = nil, nil, nil, {}
 	W.knop, W.tekst, W.nr, W.links, W.keus, W.zwart, W.donkerst, W.klok = {}, {}, 4, false, nil, 0, 0, 0
 	W.bezet, W.traag, W.ver = nil, false, 0
-	W.slang = nil
+	W.taai, W.gemaakt = false, 0
+	W.slang, W.spreekt = nil, vise.joaat and vise.joaat("en")
 	W.weg, W.rond, W.romp, W.maat, W.zicht = nil, nil, nil, nil, nil
 	W.mon, W.houding, W.geluid, W.wacht, W.ver_af = nil, false, {}, nil, nil
 	W.lamps, W.wanted, W.attach, W.drive, W.inside, W.payfail = false, 0, true, true, true, false
@@ -136,6 +137,14 @@ vise.native = { available = function() return true end, handle_valid = function(
 vise.perf = { now_ms = function() return W.t * 1000 end }
 vise.ui = { on_hud = function(f) W.hud = f end, viewport_size = function() return 100, 100 end, draw_rect = function(_, _, _, _, _, _, _, a) W.zwart = a end,
 	measure_text_px = function() return 40, 5 end, draw_text_px = function(_, _, s) if #s > 3 then W.woord = s end return true end }
+-- Schade: 1 = heel. W.taai: repareren lukt niet. Het spel gooit bij repareren ook de tank vol (zo streng mogelijk).
+for k, v in { ENGINE = "motor", BODY = "romp", PETROL_TANK = "tankje" } do
+	F["VEHICLE::GET_VEHICLE_" .. k .. "_HEALTH"] = function(h) return W.ent[h][v] or 1 end
+	F["VEHICLE::SET_VEHICLE_" .. k .. "_HEALTH"] = function(h, a) if not W.taai then W.ent[h][v] = a end end
+end
+F["VEHICLE::GET_VEHICLE_NUM_OF_BROKEN_OFF_PARTS"] = function(h) return W.ent[h].stuk or 0 end
+F["VEHICLE::SET_VEHICLE_FIXED"] = function(h) if not W.taai then W.ent[h].stuk = 0 end W.ent[h].level = W.ent[h].cap W.gemaakt = (W.gemaakt or 0) + 1 end
+F["FIRE::STOP_ENTITY_FIRE"] = function() end
 F["CLOCK::ADD_TO_CLOCK_TIME"] = function(u, m) W.klok += u * 60 + m end
 vise.gameui = { generation = function() return 1 end,
 	prompt = function(s) if W.geenvise then return false, "vol" end W.nr += 1 W.knop[W.nr] = { c = "VISE", s = s } return W.nr end,
@@ -152,6 +161,9 @@ vise.log = function(s) table.insert(W.logs, s) if string.find(s, "error:") then 
 vise.joaat = function(s) return #s end
 vise.audio = { listener = function() end, play_at = function(f) W.geluid[f] = (W.geluid[f] or 0) + 1 return 3 end, stop = function() W.geluid.stop = (W.geluid.stop or 0) + 1 end }
 vise.mm3_64 = function(s) return s end
+vise.joaat = function(s) local h = 0 for i = 1, #s do h = (h + string.byte(string.lower(string.sub(s, i, i)))) % 4294967296 h = (h * 1025) % 4294967296 h = bit32.bxor(h, bit32.rshift(h, 6)) end
+	h = (h * 9) % 4294967296 h = bit32.bxor(h, bit32.rshift(h, 11)) return (h * 32769) % 4294967296 end
+F["LOCALIZATION::GET_CURRENT_LANGUAGE"] = function() return W.spreekt end
 vise.storage = { get = function(k) return W.stored[k] end, set = function(k, v) W.stored[k] = v end }
 vise.on_tick = function(f) W.tick = f end
 vise.on_unload = function(f) W.unload = function() f() toon() end end

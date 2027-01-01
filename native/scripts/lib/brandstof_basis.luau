@@ -1,5 +1,7 @@
 --!nonstrict
 -- Wat het bootdeel en het vliegdeel delen: bank, tank, grond en water, en de knop.
+local Taal = require("brandstof_taal")
+local T = Taal.t
 local N, ui, V = vise.native.call, vise.gameui, vise.native.handle_valid
 local B = { N = N, valid = V }
 -- De knoppen van het spel (INPUT_CONTEXT...). Y is in een voertuig ook uitstappen: niet als standaard gebruiken.
@@ -19,7 +21,7 @@ function B.tank(h)
 	N("VEHICLE::_GET_VEHICLE_PETROL_CAPACITY_AND_LEVEL", "h,buf,buf->", h, cap, level)
 	return buffer.readf32(cap, 0), buffer.readf32(level, 0)
 end
-function B.price(n) return if n <= 0 then "free" else "$" .. n end
+function B.price(n) return if n <= 0 then T("free") else "$" .. n end
 -- Prijs per eenheid. Het spel telt sommige tanks in (honderd)duizenden; die kosten nooit meer dan `most` gewone eenheden.
 function B.unit(price, cap, most) return if cap and cap > most then price * most / cap else price end
 local floor, normal = buffer.create(32), buffer.create(64)
@@ -100,16 +102,19 @@ end
 local LEFT = 0xA65EBAB4
 function B.amounts(label, choices)
 	local press, hide = B.button(label, LEFT)
-	local M, at = { hide = hide }, 1
+	local M, at, fix = { hide = hide }, 1, false
+	-- Is er schade, dan is repareren de laatste keuze.
+	function M.damaged(on) fix = on == true end
 	function M.reset() at = 1 hide() end
 	-- Geeft terug: hoeveel eenheden erin gaan, en hoeveel keuzes er zijn.
 	local function options(cap, level, unit)
 		local room, t = cap - level, {}
-		table.insert(t, { "full tank", room })
+		table.insert(t, { T("full tank"), room })
 		for _, c in choices do
-			if c == "half" then if level < cap * 0.45 then table.insert(t, { "half tank", cap * 0.5 - level }) end
+			if c == "half" then if level < cap * 0.45 then table.insert(t, { T("half tank"), cap * 0.5 - level }) end
 			elseif room * unit > c * 1.05 then table.insert(t, { "$" .. c, c / unit }) end
 		end
+		if fix then table.insert(t, { T("repair"), 0, true }) end
 		return t
 	end
 	function M.pick(cap, level, unit)
@@ -117,11 +122,15 @@ function B.amounts(label, choices)
 		if at > #t then at = 1 end
 		return t[at][2]
 	end
+	function M.repair(cap, level, unit)
+		local t = options(cap, level, unit)
+		return t[at] ~= nil and t[at][3] == true
+	end
 	function M.tick(cap, level, unit)
 		local t = options(cap, level, unit)
 		if at > #t then at = 1 end
 		if #t < 2 then hide() return end
-		if press("Amount: " .. t[at][1]) then at = at % #t + 1 end
+		if press(T(if t[at][3] then "Choose: %s" else "Amount: %s", t[at][1])) then at = at % #t + 1 end
 	end
 	return M
 end
@@ -142,7 +151,7 @@ end
 local SAFEHOUSE = 0xFA79D23F -- deze kaartstijl is ook op de grote kaart altijd te zien
 function B.lowmap(name, text, log)
 	local blips, on, n, sprite, style, label, failed = {}, false, 0, nil, nil, nil, 0
-	local other
+	local other, tongue, again
 	local function clear()
 		for _, b in blips do local buf = buffer.create(4) buffer.writei32(buf, 0, b) pcall(N, "MAP::REMOVE_BLIP", "buf->", buf) end
 		if label then pcall(ui.text_key_release, label) end
@@ -153,11 +162,13 @@ function B.lowmap(name, text, log)
 		blips, on, n, sprite, style, label, failed = {}, false, 0, nil, nil, nil, 0
 	end
 	return function(part, limit, list)
+		-- Andere taal: opnieuw erop zetten, met de nieuwe namen.
+		if on and tongue ~= Taal.code then clear() again = true end
 		if not part or (on and part > limit + 0.02) then if on then clear() end return end
 		if not on then
-			if part > limit then return end
-			on = true
-			label = ui.text_key(text)
+			if part > limit + (if again then 0.02 else 0) then return end
+			on, again, tongue = true, false, Taal.code
+			label = ui.text_key(T(text))
 			local map = ui.map
 			if map and map.sprite_add then
 				local s = map.sprite_add(name, { rgba = B.pump(), width = 32, height = 32, shape = "rounded", rim = 7, rim_color = 0xFFFFFF, fit = "cover" })
@@ -175,7 +186,7 @@ function B.lowmap(name, text, log)
 			local b = N("MAP::BLIP_ADD_FOR_COORDS", "u32,v3->i32", style or SAFEHOUSE, s.x, s.y, 1)
 			if b and b ~= 0 then
 				table.insert(blips, b)
-				if s.marina then other = other or ui.text_key("Marina") end
+				if s.marina then other = other or ui.text_key(T("Marina")) end
 				local l = if s.marina then other else label
 				if l then N("MAP::_BLIP_SET_TEXT_BY_HASH", "i32,u32->", b, l) end
 			else failed += 1 end

@@ -2,6 +2,8 @@
 -- Helikopters en vliegtuigen: tankwagen op vliegvelden, direct tanken op helipads, en realistischer verbruik.
 local Crew, Route = require("brandstof_monteur"), require("brandstof_route")
 local Core, Truck, Pomp = require("brandstof_kern"), require("brandstof_wagen"), require("brandstof_pomp")
+local Taal = require("brandstof_taal")
+local T = Taal.t
 -- B: brandstof_basis, O: de instellingen voor de lucht
 return function(B, O)
 local N, V = B.N, B.valid
@@ -126,6 +128,7 @@ local fill = Core.filler({ bank = bank, read = read, log = log, seconds = O.SECO
 local function put(h, f) if O.REAL_FUEL and V(h) then N("VEHICLE::_SET_PETROL_LEVEL_FRACTION", "h,f32->", h, f) end end
 local amounts = B.amounts(0x594C3A23, O.AMOUNTS)
 local nood = require("brandstof_nood")(B, O.EMERGENCY, 0x594C3A22, log, say, "Waiting on fuel truck")
+local fix = require("brandstof_herstel")(B, O.REPAIR, log, say)
 local burn, reburn = Core.burner({ read = read, fill = put, minutes = O.MINUTES, floor = O.HELI_USE and O.PLANE_USE and {
 	heli = { air = O.HELI_USE.HOVER or 0.6, idle = O.HELI_USE.IDLE or 0.2 }, plane = { air = O.PLANE_USE.GLIDE or 0.2, idle = O.PLANE_USE.IDLE or 0.1 } } }, use)
 local warn = Pomp.warner(O.WARN)
@@ -139,7 +142,7 @@ end
 local function nearest(kind, x, y)
 	local best, d
 	for _, f in spots(kind) do local q = Core.away(f, x, y) if not d or q < d then best, d = f, q end end
-	return (if best.r or best.edge then "airfield: " .. best.name else "helipad: " .. best.name), d
+	return T(if best.r or best.edge then "Nearest airfield: %s, %.1f km." else "Nearest helipad: %s, %.1f km.", T(best.name), d / 1000)
 end
 local px, py = 0, 0
 local function visible(x, y, z) return N("CAMERA::IS_SPHERE_VISIBLE", "v3,f32->b", x, y, z, 4.0) == true end
@@ -195,15 +198,15 @@ local function searched(h, now, x, y, z)
 	site.search = nil
 	local fee, money, stop = O.TRUCK_FEE, bank(0), site.stop
 	if q and money and (money > fee or site.unit <= 0) then
-		if bank(-fee) ~= money - fee then say("Payment failed.") site.done = now return end
-		say("Fuel truck is on its way.")
+		if bank(-fee) ~= money - fee then say(T("Payment failed.")) site.done = now return end
+		say(T("Fuel truck is on its way."))
 		local close, spot
 		if site.craft == "plane" then close, spot = approach(h, x, y, q.floor, q.ux, q.uy, stop) end
 		if close then log(string.format("truck may come to %.0f m instead of %.0f m", close, stop)) end
 		truck.call({ x = x, y = y, z = q.floor + 1, stop = close or stop, out = stop, stand = if O.MECHANIC then spot or stand(h, site.model, site.craft, x, y, q.floor + 0.5, q.ux, q.uy, stop) else nil, face = math.atan2(q.ux, -q.uy) }, q, now)
 	else
 		log("no route for the truck")
-		say("No room for the fuel truck. The ground crew brings a hose.")
+		say(T("No room for the fuel truck. The ground crew brings a hose."))
 		begin(h, site.unit, now)
 	end
 end
@@ -226,14 +229,13 @@ local function tick()
 		x, y, z = N("ENTITY::GET_ENTITY_COORDS", "h,b->v3", h, true)
 		local air = N("ENTITY::IS_ENTITY_IN_AIR", "h->b", h) == true
 		on = N("ENTITY::GET_ENTITY_SPEED", "h->f32", h) < 0.6 and not air
-		if fill.busy() or nood.busy() then reburn()
+		if fill.busy() or nood.busy() or fix.busy() then reburn()
 		else
 			local save, left = burn(h, model, kind, now, air, N("VEHICLE::GET_IS_VEHICLE_ENGINE_RUNNING", "h->b", h) == true)
 			dirty = dirty or save == true
 			local hit = left and warn(h, left)
 			if hit then
-				local name, d = nearest(kind, x, y)
-				say(string.format("%s: %d%%. Nearest %s, %.1f km.", if hit <= 0.1 then "Fuel almost empty" else "Low fuel", math.floor(left * 100), name, d / 1000))
+				say(Taal.join(T(if hit <= 0.1 then "Fuel almost empty: %d%%." else "Low fuel: %d%%.", math.floor(left * 100)), nearest(kind, x, y)))
 			end
 		end
 	end
@@ -241,9 +243,10 @@ local function tick()
 
 	-- Weggevlogen, verschoven of uitgestapt: afrekenen, en de wagen gaat weg.
 	if site and (h ~= site.h or not on or Core.far(x, y, site.x, site.y) > 4) then
+		fix.stop()
 		if fill.busy() then finish("left the spot", now)
 		elseif truck.state() then
-			if truck.state() ~= "leave" then say("Fuel truck cancelled.") end
+			if truck.state() ~= "leave" then say(T("Fuel truck cancelled.")) end
 			truck.leave(now)
 		end
 		site, still = nil, nil
@@ -261,6 +264,13 @@ local function tick()
 		site.h, site.x, site.y, site.z, site.t = h, x, y, z, now
 		log(string.format("landed at %.0f, %.0f, %.0f: %s %s", x, y, z, site.kind, site.name or ""))
 	end
+	if fix.busy() then
+		amounts.hide()
+		if fix.step(now) then hide() site.done, site.look, site.began = now - 3, 0, nil return end
+		site.began = site.began or now
+		if prompt(fix.text(now)) and now - site.began > 1 then hide() fix.stop() site.done, site.look, site.began = now, 0, nil end
+		return
+	end
 	if fill.busy() then
 		local why = fill.step(now)
 		if why then finish(why, now) return end
@@ -270,11 +280,11 @@ local function tick()
 		if prompt(site.text) and now - site.began > 1 then finish("stopped", now) end
 		return
 	end
-	if news == "stopped" then say("Fuel truck is here.") return end
-	if news == "arrived" then say(if O.MECHANIC then "Refueling." else "Fuel truck is here. Refueling.") begin(h, site.unit, now, O.TRUCK_SECONDS) return end
+	if news == "stopped" then say(T("Fuel truck is here.")) return end
+	if news == "arrived" then say(if O.MECHANIC then T("Refueling.") else Taal.join(T("Fuel truck is here."), T("Refueling."))) begin(h, site.unit, now, O.TRUCK_SECONDS) return end
 	if news == "failed" and site.kind == "field" then
 		bank(O.TRUCK_FEE) -- voorrijkosten terug
-		say("The fuel truck can't reach you. The ground crew brings a hose.")
+		say(T("The fuel truck can't reach you. The ground crew brings a hose."))
 		begin(h, site.unit, now)
 		return
 	end
@@ -283,7 +293,7 @@ local function tick()
 	if site.done and (now - site.done < 4 or state) then hide() return end
 	if state == "leave" then hide() return end
 	if state then
-		if prompt("Cancel fuel truck") then hide() truck.leave(now) site.done = now say("Fuel truck cancelled.") end
+		if prompt(T("Cancel fuel truck")) then hide() truck.leave(now) site.done = now say(T("Fuel truck cancelled.")) end
 		return
 	end
 	local wanted = N("PLAYER::GET_PLAYER_WANTED_LEVEL", "h->i32", p) ~= 0
@@ -297,21 +307,33 @@ local function tick()
 		site.unit = B.unit(site.base, cap, O.MAX_UNITS)
 		local price = if cap and level < cap * 0.98 then Core.cost(cap - level, site.unit) else nil
 		-- Stationair draaien kost iets: de knop niet voor elke dollar opnieuw maken.
+		site.cost = if kind == "heli" then O.REPAIR.HELI else O.REPAIR.PLANE
+		site.fix = fix.price(h, site.cost)
 		if not price or not site.offer or math.abs(price - site.offer) >= 10 then site.offer, site.cap, site.level = price, cap, level end
 	end
-	if not site.offer then hide() amounts.hide() return end
+	if not site.offer and not site.fix then hide() amounts.hide() return end
 	site.shown = true
-	amounts.tick(site.cap, site.level, site.unit)
+	amounts.damaged(site.fix ~= nil)
+	if site.offer then amounts.tick(site.cap, site.level, site.unit) else amounts.hide() end
+	if site.fix and (not site.offer or amounts.repair(site.cap, site.level, site.unit)) then
+		if prompt(T("Repair (%s)", B.price(site.fix))) then
+			hide()
+			amounts.reset()
+			site.began = nil
+			if not fix.start(h, now, site.cost) then site.done = now end
+		end
+		return
+	end
 	local units = amounts.pick(site.cap, site.level, site.unit)
 	local called = site.kind == "field" and O.FUEL_TRUCK ~= false
 	local fee = if called then O.TRUCK_FEE else 0
-	if not prompt(string.format(if called then "Call fuel truck (%s)" else "Refuel (%s)", B.price(Core.cost(units, site.unit) + fee))) then return end
+	if not prompt(T(if called then "Call fuel truck (%s)" else "Refuel (%s)", B.price(Core.cost(units, site.unit) + fee))) then return end
 	hide()
 	amounts.hide()
 	site.units = if units >= site.cap - site.level then nil else units
 	if not called then begin(h, site.unit, now) return end
 	local money = bank(0)
-	if not money or (money <= fee and site.unit > 0) then say(if money then "Not enough money in your bank account." else "Bank unavailable.") site.done = now return end
+	if not money or (money <= fee and site.unit > 0) then say(if money then T("Not enough money in your bank account.") else T("Bank unavailable.")) site.done = now return end
 	ghost = h
 	local stop = half(model) + 8
 	site.search = Route.new({ ground = ground, wet = wet, visible = visible, clear = clear, free = free, road = road }, x, y, z, stop)
@@ -324,6 +346,7 @@ local function guarded()
 end
 local function unload()
 	pcall(function() if fill.busy() then fill.stop("script reloaded") end end)
+	pcall(fix.stop)
 	pcall(hide)
 	pcall(truck.clear)
 	pcall(low, nil)

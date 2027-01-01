@@ -21,7 +21,9 @@
 - **Works with [Yacht Life: Extended](https://github.com/Paradox101/yacht-life-extended).** It remembers the tank of your yacht, and your captain can refuel.
 
 ### 🗺️ Everywhere
+- **In your language.** The mod follows the language of the game, in all 13 languages GTA VI has. See [languages](#languages).
 - **You choose how much:** a full tank, half, $100 or $250. You only pay for what goes in, from your bank account.
+- **Repairs.** Fix your damaged boat, helicopter or plane where you can refuel. You pay for the damage. See [repairs](#repairs).
 - **Low fuel warnings** at 20% and 10%, with the nearest place to refuel. All known fuel spots then show on your map.
 - **Emergency fuel** at 5% or less, when there is no pump around. Expensive, and just enough to reach the next one.
 
@@ -36,7 +38,7 @@
 **You need:** GTA VI story mode 1.0.2.1 and **VISE Luau**. Leonida Fuel does not work without VISE.
 
 1. **Back up your save** and close the game.
-2. **Download** `leonida-fuel-0.2.3.zip` from the [latest release](https://github.com/Paradox101/leonida-fuel/releases/latest) and unpack it. Want to check the download? Each release lists its SHA-256. Compare it with the output of `Get-FileHash leonida-fuel-0.2.3.zip` in PowerShell.
+2. **Download** `leonida-fuel-0.2.4.zip` from the [latest release](https://github.com/Paradox101/leonida-fuel/releases/latest) and unpack it. Want to check the download? Each release lists its SHA-256. Compare it with the output of `Get-FileHash leonida-fuel-0.2.4.zip` in PowerShell.
 3. **Find your VISE folder:** the one that contains `vise.log`. On Tequila Native that is the `native` folder, on other ports it is usually the folder of the program that runs the game. No `vise.log`? Start the game once with VISE installed.
 4. **Copy the `scripts` and `plugins` folders** from the `native` folder in the zip into your VISE folder. Choose to merge the folders if Windows asks.
 5. **Start story mode.** Land on a helipad or at an airfield with some fuel missing, and stand still. The refuel button appears at the bottom right.
@@ -55,7 +57,7 @@ Your VISE folder
    └─ lib
       ├─ brandstof_basis.luau
       ├─ brandstof_boot.luau
-      └─ ... (13 files that start with brandstof_)
+      └─ ... (16 files that start with brandstof_)
 ```
 
 **Other ports:** the mod only uses VISE, so it should work on every port that VISE supports. It has only been tested on Tequila Native. On a Linux build without Wine or Proton the hose does not work, the rest should.
@@ -73,8 +75,8 @@ Your VISE folder
 
 | Action | Keyboard | Controller |
 | --- | --- | --- |
-| Refuel, call or cancel the fuel truck, emergency fuel | The key shown on screen | **A** (cross) |
-| Change the amount | **Left arrow** | **D-pad left** |
+| Refuel, repair, call or cancel the fuel truck, emergency fuel | The key shown on screen | **A** (cross) |
+| Change the amount, or choose repair | **Left arrow** | **D-pad left** |
 
 With a controller, the game hides the amount button while a boat is docked. You can still fill up there, or press the refuel button again to stop earlier: you only pay for what went in.
 
@@ -92,6 +94,16 @@ Stand still to refuel. A yacht has to be at anchor to use a pump.
 
 Pumps you pass are added to your map. Not every marina is sure to have one.
 
+## Repairs
+
+Stand still at an airfield, a helipad or a boat pump with a damaged vehicle. Press the amount button until it says **Choose: repair**, then press the refuel button. With a full tank the repair button appears right away.
+
+Repairs are new and have only been tested outside the game so far. **Save before your first repair,** above all with a yacht, and [report](https://github.com/Paradox101/leonida-fuel/issues) what goes wrong.
+
+It takes up to 10 seconds. Stop earlier or leave, and nothing is repaired or paid. There are no repairs while you are wanted.
+
+In a docked boat with a controller the amount button is hidden. Refuel first: the repair button appears when the tank is full.
+
 ## Prices and settings
 
 | | Default |
@@ -99,6 +111,7 @@ Pumps you pass are added to your map. Not every marina is sure to have one.
 | Airfield | $10 per unit, at most $2500 for a tank, plus $50 for the truck |
 | Helipad | $12 per unit, at most $3000 for a tank |
 | Yacht | $350 to $500 for an empty tank |
+| Repair | By damage, at most $750 for a boat, $1500 for a helicopter, $2500 for a plane or yacht |
 | Emergency fuel | $250 plus three times the normal price, fills up to 15% |
 
 Open `scripts\brandstof.luau` with Notepad. Changes work as soon as you save the file, also while you play. The most useful ones:
@@ -110,7 +123,10 @@ Open `scripts\brandstof.luau` with Notepad. Changes work as soon as you save the
 | `WARNINGS` | `true` | Messages when you are low on fuel |
 | `MAP_WHEN_LOW` | `true` | All fuel spots on the map when you are low on fuel |
 | `EMERGENCY_FUEL` | `true` | Emergency fuel when you are stranded |
+| `REPAIR` | `true` | Repairs where you can refuel. The prices are in `REPAIR` under boats and aircraft |
+| `REPAIR_SECONDS` | `10` | How long the repair of a wreck takes. Less damage is faster |
 | `VOLUME` | `0.7` | Sound of the mechanic and the pump, `0` to `1` |
+| `LANGUAGE` | `"AUTO"` | The language of the game, or always the one you pick here |
 | `BUTTON` | `"AUTO"` | The refuel button. Or pick `"RIGHT"` (D-pad right), `"X"`, `"A"`, `"B"` or `"Y"`. Those can stay hidden in a docked boat |
 | `FUEL_TRUCK` | `true` | `false`: refuel at once at airfields, without the truck |
 | `MECHANIC`, `HOSE` | `true` | The driver gets out, and the hose |
@@ -120,11 +136,22 @@ Open `scripts\brandstof.luau` with Notepad. Changes work as soon as you save the
 | `YACHT_USE`, `SMALL_BOAT_USE` | `1/3`, `1` | Fuel use of boats, as part of the normal use |
 | `MAP_PUMPS` | `true` | Boat pumps and marinas on the map |
 
+## Languages
+
+The mod uses the language of the game and switches along when you change it. To always use one language, set `LANGUAGE` to one of these codes:
+
+`en` English, `fr` French, `de` German, `it` Italian, `es` Spanish (Spain), `mx` Spanish (Mexico), `br` Portuguese (Brazil), `pl` Polish, `ru` Russian, `ko` Korean, `ja` Japanese, `zh` Chinese (simplified), `zht` Chinese (traditional)
+
+The translations have not been checked by native speakers yet. Found a mistake? All words are in `scripts\lib\brandstof_woorden.luau`. Change it there, or [open an issue](https://github.com/Paradox101/leonida-fuel/issues).
+
+If you pick Russian, Korean, Japanese or Chinese while the game is in another language, the game may not be able to show the letters. In Korean, Japanese and Chinese the text on the black screen of emergency fuel stays in English.
+
 ## Not working?
 
 - **No button?** Stand completely still for a few seconds. With a nearly full tank there is no button either.
-- **Still nothing?** Look in `vise.log` for lines with `[Leonida Fuel]`. You should see `0.2.3 loaded`. If not, check that the files are in the folders shown above.
+- **Still nothing?** Look in `vise.log` for lines with `[Leonida Fuel]`. You should see `0.2.4 loaded`. If not, check that the files are in the folders shown above.
 - **No hose?** Check that `leonida-hose.asi` is in `plugins` and restart the game: plugins only load at the start.
+- **Wrong language?** Look in `vise.log` for the line with `[Leonida Fuel] language:`, and add it to your report. You can set `LANGUAGE` yourself in the meantime.
 - **Fuel jumps up and down?** Another mod may be changing it too. Set `REAL_FUEL = false` in the settings.
 - **Found a bug?** [Open an issue](https://github.com/Paradox101/leonida-fuel/issues) and add the `[Leonida Fuel]` lines from the log.
 

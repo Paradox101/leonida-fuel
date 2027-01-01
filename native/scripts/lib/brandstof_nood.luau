@@ -1,6 +1,8 @@
 --!nonstrict
 -- Noodhulp: bijna leeg en geen tankplek in de buurt. Duurder, en maar een klein beetje: genoeg om een tankplek te halen.
 local Core = require("brandstof_kern")
+local Taal = require("brandstof_taal")
+local T = Taal.t
 local FADE = 1 -- seconden naar zwart, en weer terug
 -- words: de tekst in het zwarte beeld
 return function(B, O, label, log, say, words)
@@ -21,7 +23,7 @@ return function(B, O, label, log, say, words)
 	function S.cancel()
 		if fill.busy() then text = select(2, fill.stop("moved away")) end
 		if text then say(text)
-		elseif wait or dark then B.bank(O.FEE) say("Emergency fuel cancelled." .. (if O.FEE > 0 then " Call-out refunded." else "")) log("emergency: cancelled") end
+		elseif wait or dark then B.bank(O.FEE) say(Taal.join(T("Emergency fuel cancelled."), if O.FEE > 0 then T("Call-out refunded.") else nil)) log("emergency: cancelled") end
 		wait, since, price, dark, light, text = nil, nil, nil, nil, nil, nil
 		B.dark(0)
 		hide()
@@ -37,7 +39,7 @@ return function(B, O, label, log, say, words)
 		if dark then
 			hide()
 			if light then
-				B.dark(1 - (now - light) / FADE, words)
+				B.dark(1 - (now - light) / FADE, Taal.plain(words))
 				if now - light >= FADE then
 					if text then say(text) end
 					dark, light, text, since, rest = nil, nil, nil, nil, now + 5
@@ -45,13 +47,13 @@ return function(B, O, label, log, say, words)
 				end
 				return true
 			end
-			B.dark((now - dark) / FADE, words)
+			B.dark((now - dark) / FADE, Taal.plain(words))
 			if now - dark < FADE then return true end
 			if not text and not fill.busy() then
 				local cap, level = read(h)
-				local ok, why = false, "Tank unreadable."
+				local ok, why = false, T("Tank unreadable.")
 				if cap then ok, why = fill.start(h, now, unit * O.TIMES, math.max(0, cap * O.GIVE - level)) end
-				if not ok then B.bank(O.FEE) text = tostring(why) .. (if O.FEE > 0 then " Call-out refunded." else "")
+				if not ok then B.bank(O.FEE) text = Taal.join(tostring(why), if O.FEE > 0 then T("Call-out refunded.") else nil)
 				elseif O.CLOCK > 0 then N("CLOCK::ADD_TO_CLOCK_TIME", "i32,i32,i32->", O.CLOCK // 60, O.CLOCK % 60, 0) end
 			end
 			if fill.busy() then
@@ -63,7 +65,7 @@ return function(B, O, label, log, say, words)
 		end
 		if wait then
 			if now >= wait then wait, dark = nil, now hide() return true end
-			if prompt("Cancel emergency fuel") then S.cancel() rest = now + 5 end
+			if prompt(T("Cancel emergency fuel")) then S.cancel() rest = now + 5 end
 			return true
 		end
 		since = since or now
@@ -74,13 +76,13 @@ return function(B, O, label, log, say, words)
 		end
 		-- Even wachten: misschien vindt de mod hier nog een gewone pomp.
 		if type(price) ~= "number" or now - since < 4 or now < rest then hide() return false end
-		if prompt("Emergency fuel (" .. B.price(price) .. ")") then
+		if prompt(T("Emergency fuel (%s)", B.price(price))) then
 			hide()
 			local money = B.bank(0)
-			if not money or money < price then say(if money then "Not enough money in your bank account." else "Bank unavailable.") rest = now + 5 return true end
-			if B.bank(-O.FEE) ~= money - O.FEE then say("Payment failed.") rest = now + 5 return true end
+			if not money or money < price then say(if money then T("Not enough money in your bank account.") else T("Bank unavailable.")) rest = now + 5 return true end
+			if B.bank(-O.FEE) ~= money - O.FEE then say(T("Payment failed.")) rest = now + 5 return true end
 			wait = now + O.WAIT
-			say("Emergency fuel is on its way.")
+			say(T("Emergency fuel is on its way."))
 			log(string.format("emergency: called for about $%d", price))
 		end
 		return true
